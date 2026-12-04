@@ -1,0 +1,179 @@
+import io
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import patch
+
+from engine import demo, mapper, scheduler, scoring
+from engine.scheduler import ROOT, connect, cycle, read
+
+
+class Pipeline(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.db = connect(self.folder)
+        self.addCleanup(self.db.close)
+        self.now = datetime(2026, 12, 4, tzinfo=timezone.utc)
+        self.cfg = read(ROOT / "config/settings.json")
+        self.cfg.update(feeds=[], trusted_sources=["demo"])
+        self.registry = ROOT / "data/demo.csv"
+        self.items = list(demo.items(self.now))
+
+    def tick(self, items=(), stage="all"):
+        with redirect_stdout(io.StringIO()):
+            return cycle(
+                self.db, self.folder, self.registry, self.cfg, items, stage, self.now
+            )
+
+    def rows(self, query):
+        return [tuple(r) for r in self.db.execute(query)]
+
+    def test_demo_and_repeat(self):
+        self.tick(self.items)
+        self.tick(self.items)
+        self.assertEqual(
+            self.rows("select count(*) from sqlite_master where type='table'"), [(3,)]
+        )
+        self.assertEqual(self.rows("select count(*) from news"), [(11,)])
+        self.assertEqual(self.rows("select count(*) from stream"), [(8,)])
+        self.assertEqual(
+            self.rows("select potential_rub,opportunities from companies order by inn"),
+            [(120000000, 2), (2500000, 2)],
+        )
+        self.assertEqual(
+            len(
+                (self.folder / "notifications.jsonl")
+                .read_text(encoding="utf8")
+                .splitlines()
+            ),
+            8,
+        )
+        self.assertEqual(
+            {r[0] for r in self.rows("select reason from events where is_valid=0")},
+            {"ambiguous", "not_found", "inactive", "uncertain", "invalid_date"},
+        )
+
+    def test_stages(self):
+        self.tick(self.items[:1], "collect")
+        self.assertEqual(self.rows("select status from news"), [("new",)])
+        for stage in ["filter", "parse", "map", "validate", "rules", "notify"]:
+            self.tick(stage=stage)
+        self.assertEqual(
+            self.rows("select inn,status from events"), [("7700000016", "validated")]
+        )
+
+    def test_expiry_withdraws(self):
+        self.tick(self.items)
+        self.now += timedelta(days=31)
+        self.tick()
+        self.assertFalse(self.rows("select * from stream"))
+        self.assertEqual(self.rows("select count(*) from triggers"), [(8,)])
+
+    def test_trust_and_block(self):
+        self.cfg["trusted_sources"] = []
+        self.tick(self.items[:1])
+        self.assertEqual(self.rows("select reason from events"), [("unconfirmed",)])
+        self.cfg["confirmed_urls"] = [self.items[0]["url"]]
+        self.tick()
+        self.assertTrue(self.rows("select * from companies"))
+        self.cfg["blocked_urls"] = self.cfg["confirmed_urls"]
+        self.tick()
+        self.assertFalse(self.rows("select * from companies"))
+
+    def test_conflicting_reports(self):
+        a = dict(self.items[0], case_ref="lot1")
+        b = dict(a, url="other", title=a["title"].replace("120", "130"))
+        self.tick([a])
+        self.tick([b])
+        self.assertFalse(self.rows("select * from stream"))
+        self.assertEqual(
+            self.rows("select distinct reason from events"), [("conflicting_reports",)]
+        )
+
+    def test_registry_retry(self):
+        self.registry = ROOT / "data/registry.csv"
+        self.tick(self.items[:1])
+        self.assertFalse(self.rows("select * from stream"))
+        self.registry = ROOT / "data/demo.csv"
+        self.tick()
+        self.assertTrue(self.rows("select * from stream"))
+
+    def test_identity(self):
+        self.assertTrue(mapper.valid_inn("500100732259"))
+        self.assertFalse(mapper.valid_inn("7700000017"))
+        self.tick(
+            [dict(self.items[0], title="ООО «Липа» ИНН 7700000016 выиграло тендер.")]
+        )
+        self.assertEqual(self.rows("select map_status from events"), [("conflict",)])
+
+    def test_duplicate_sources(self):
+        self.tick([self.items[0], dict(self.items[0], url="copy")])
+        self.assertEqual(self.rows("select count(*) from stream"), [(2,)])
+
+    def test_money(self):
+        self.assertEqual(scoring.score("tender", "за 1,2 млрд руб.")[1], 1200000000)
+        self.assertEqual(scoring.score("contract", "на 12 500 000 ₽")[1], 12500000)
+        self.assertIsNone(scoring.score("tender", "выручка 12 млн рублей")[1])
+        self.assertIsNone(scoring.score("tender", "нет цены")[1])
+        self.assertTrue(scoring.score("tender", "1 млн рублей и 2 млн рублей")[3])
+
+    def test_feed(self):
+        xml = """<rss xmlns:r="urn:r"><channel><item><title>Новости</title>
+        <link>https://example.invalid/test</link><pubDate>Thu, 03 Dec 2026 12:00:00 +0300</pubDate>
+        <r:full-text><![CDATA[<p>ООО «Север» выиграло тендер за 15 млн рублей.</p>]]></r:full-text>
+        </item></channel></rss>"""
+        self.cfg["feeds"] = [{"name": "demo", "url": "https://example.invalid/rss"}]
+        with patch("engine.collector.download", return_value=(xml.encode(), "utf8")):
+            self.tick()
+        self.assertEqual(
+            self.rows("select potential_rub from companies"), [(15000000,)]
+        )
+
+    def test_multiple_events_and_unknown_price(self):
+        self.tick(
+            [
+                dict(
+                    self.items[0],
+                    title="ООО «Север» выиграло тендер. ООО «Север» начало экспорт.",
+                )
+            ]
+        )
+        self.assertEqual(
+            self.rows("select potential_rub,opportunities from companies"), [(None, 2)]
+        )
+
+    def test_all_rule_types(self):
+        extra = [
+            "ООО «Север» увеличило число вакансий.",
+            "ООО «Север» получило требование ФНС.",
+            "Произошло разделение капитала ООО «Север».",
+            "ООО «Север» открыло новый канал сбыта.",
+            "ООО «Север» начало экспорт.",
+            "Зарегистрирована дочерняя компания ООО «Север».",
+            "ООО «Север» имеет временно свободные средства.",
+        ]
+        self.tick(
+            self.items
+            + [
+                dict(self.items[0], url=f"extra/{i}", title=t)
+                for i, t in enumerate(extra)
+            ]
+        )
+        actual = {r[0] for r in self.rows("select distinct event_type from stream")}
+        self.assertEqual(actual, set(read(ROOT / "config/rules.yaml")))
+
+    def test_watch_repeats_every_ten_minutes(self):
+        args = ["main.py", "watch", "--out", str(self.folder / "watch")]
+        with (
+            patch("sys.argv", args),
+            patch("engine.scheduler.cycle", return_value=0) as job,
+            patch("time.monotonic", side_effect=[0, 2, 600, 603]),
+            patch("time.sleep", side_effect=[None, KeyboardInterrupt]) as sleep,
+        ):
+            self.assertEqual(scheduler.main(), 0)
+        self.assertEqual(job.call_count, 2)
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [598, 597])

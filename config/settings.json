@@ -1,0 +1,8 @@
+{
+ "feeds": [{"name":"rbc","url":"https://rssexport.rbc.ru/rbcnews/news/30/full.rss","full_text":false}],
+ "trusted_sources": [],
+ "confirmed_urls": [],
+ "blocked_urls": [],
+ "max_age_days": 30,
+ "interval_seconds": 600
+}
