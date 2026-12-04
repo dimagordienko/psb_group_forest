@@ -74,8 +74,8 @@ def run(db, path):
     for e in db.execute("SELECT * FROM events").fetchall():
         status, rows = registry.match(e)
         db.execute(
-            """UPDATE events SET map_status=?,inn=?,matches=?,status='pending',
-                      is_valid=NULL,approved='[]',reason=NULL WHERE id=?""",
+            """UPDATE events SET map_status=%s,inn=%s,matches=%s,status='pending',
+                      is_valid=NULL,approved='[]',reason=NULL WHERE id=%s""",
             (
                 status,
                 rows[0]["inn"] if len(rows) == 1 else None,

@@ -66,13 +66,14 @@ def download(url):
 
 
 def save(db, item):
-    if not item["url"] or not item["source"] or not item["title"]:
-        raise ValueError("Нужны url, source и title")
+    from .contracts import Publication
+
+    item = Publication.model_validate(item).model_dump()
     db.execute(
         """INSERT INTO news(source,url,title,body,published,case_ref)
-                  VALUES(:source,:url,:title,:body,:published,:case_ref)
+                  VALUES(%(source)s,%(url)s,%(title)s,%(body)s,%(published)s,%(case_ref)s)
                   ON CONFLICT(url) DO NOTHING""",
-        dict({"case_ref": "", "body": "", "published": None}, **item),
+        item,
     )
 
 
@@ -83,7 +84,7 @@ def feed(db, cfg):
         if link is None:
             continue
         url = (link.get("href") or link.text or "").strip()
-        if not url or db.execute("SELECT 1 FROM news WHERE url=?", (url,)).fetchone():
+        if not url or db.execute("SELECT 1 FROM news WHERE url=%s", (url,)).fetchone():
             continue
 
         def field(*names, item=item):

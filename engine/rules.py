@@ -13,7 +13,7 @@ def run(db, rules):
                 for product in products:
                     db.execute(
                         """INSERT INTO triggers(event_id,inn,company,okved,region,event_type,
-                                  kind,product,rationale) VALUES(?,?,?,?,?,?,?,?,?)
+                                  kind,product,rationale) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s)
                                   ON CONFLICT(event_id,inn,kind,product) DO UPDATE SET
                                   active=1,company=excluded.company,okved=excluded.okved,
                                   region=excluded.region,rationale=excluded.rationale""",

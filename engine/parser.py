@@ -49,14 +49,38 @@ def extract(text, rules):
 
 
 def run(db, rules):
-    for row in db.execute("SELECT * FROM news WHERE status='accepted'").fetchall():
-        for event in extract(row["title"] + "\n" + row["body"], rules):
-            db.execute(
-                """INSERT INTO events(news_id,event_type,subject,object,quote,claimed_inn,
-                          sector,amount_rub,weight,basis,warning)
-                          VALUES(:news_id,:event_type,:subject,:object,:quote,:claimed_inn,
-                          :sector,:amount_rub,:weight,:basis,:warning)
-                          ON CONFLICT(news_id,event_type,quote) DO NOTHING""",
-                dict(event, news_id=row["id"]),
+    import logging
+
+    from .llm import infer
+
+    failures = 0
+    for item in db.execute(
+        "SELECT id FROM news WHERE status='accepted' ORDER BY id"
+    ).fetchall():
+        try:
+            with db.transaction():
+                row = db.execute(
+                    "SELECT * FROM news WHERE id=%s AND status='accepted' FOR UPDATE SKIP LOCKED",
+                    (item["id"],),
+                ).fetchone()
+                if row:
+                    process(db, row, rules, infer)
+        except Exception:
+            logging.getLogger(__name__).exception(
+                "Parse failed for news %s", item["id"]
             )
-        db.execute("UPDATE news SET status='parsed' WHERE id=?", (row["id"],))
+            failures += 1
+    return failures
+
+
+def process(db, row, rules, infer):
+    for event in infer(row["title"] + "\n" + row["body"], rules):
+        db.execute(
+            """INSERT INTO events(news_id,event_type,subject,object,quote,claimed_inn,
+                          sector,amount_rub,weight,basis,warning)
+                          VALUES(%(news_id)s,%(event_type)s,%(subject)s,%(object)s,%(quote)s,%(claimed_inn)s,
+                          %(sector)s,%(amount_rub)s,%(weight)s,%(basis)s,%(warning)s)
+                          ON CONFLICT(news_id,event_type,quote_hash) DO NOTHING""",
+            dict(event, news_id=row["id"]),
+        )
+    db.execute("UPDATE news SET status='parsed' WHERE id=%s", (row["id"],))

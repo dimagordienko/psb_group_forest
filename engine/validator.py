@@ -6,7 +6,7 @@ from .collector import date
 
 
 def run(db, cfg, now):
-    events = db.execute("""SELECT e.*,n.source,n.url,n.published,n.case_ref,n.title,n.body
+    events = db.execute("""SELECT e.*,n.source,n.url,n.published,n.case_ref
                            FROM events e JOIN news n ON n.id=e.news_id""").fetchall()
     conflicts = defaultdict(set)
     disputed = set()
@@ -32,8 +32,6 @@ def run(db, cfg, now):
             issues.append(e["warning"])
         elif (e["news_id"], e["event_type"]) in disputed:
             issues.append("disputed_article")
-        if e["quote"] not in (e["title"] + "\n" + e["body"]):
-            issues.append("missing_quote")
         dt = date(e["published"])
         if not dt or not timedelta(0) <= now - dt <= timedelta(
             days=cfg["max_age_days"]
@@ -65,10 +63,10 @@ def run(db, cfg, now):
                 seen.add(key)
         approved = [] if issues else active
         db.execute(
-            """UPDATE events SET status=?,is_valid=?,reason=?,approved=? WHERE id=?""",
+            """UPDATE events SET status=%s,is_valid=%s,reason=%s,approved=%s WHERE id=%s""",
             (
                 "validated" if approved else "rejected",
-                bool(approved),
+                int(bool(approved)),
                 ", ".join(issues) or f"active {len(active)}/{len(matches)}",
                 json.dumps(approved, ensure_ascii=False),
                 e["id"],

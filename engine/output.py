@@ -16,7 +16,7 @@ def export(db, path, query):
                     if isinstance(v, str)
                     and v.lstrip().startswith(("=", "+", "-", "@"))
                     else v
-                    for v in row
+                    for v in row.values()
                 ]
             )
     os.replace(tmp, path)
@@ -26,7 +26,7 @@ def run(db, folder):
     export(
         db,
         folder / "companies.csv",
-        "SELECT * FROM companies ORDER BY priority DESC,potential_rub DESC,opportunities DESC,inn",
+        "SELECT * FROM companies ORDER BY priority DESC NULLS LAST,potential_rub DESC NULLS LAST,opportunities DESC NULLS LAST,inn",
     )
     for row in db.execute(
         "SELECT * FROM stream WHERE notified_at IS NULL ORDER BY id"
@@ -35,9 +35,9 @@ def run(db, folder):
         with (folder / "notifications.jsonl").open("a", encoding="utf-8") as f:
             f.write(message + "\n")
         print(message, flush=True)
-        with db:
+        with db.transaction():
             db.execute(
-                "UPDATE triggers SET notified_at=CURRENT_TIMESTAMP WHERE id=?",
+                "UPDATE triggers SET notified_at=CURRENT_TIMESTAMP WHERE id=%s",
                 (row["id"],),
             )
     export(db, folder / "stream.csv", "SELECT * FROM stream ORDER BY id DESC")

@@ -17,6 +17,8 @@ class Pipeline(unittest.TestCase):
         self.folder = Path(tmp.name)
         self.db = connect(self.folder)
         self.addCleanup(self.db.close)
+        schema = self.rows("select current_schema()")[0][0]
+        self.addCleanup(self.db.execute, f"DROP SCHEMA {schema} CASCADE")
         self.now = datetime(2026, 12, 4, tzinfo=timezone.utc)
         self.cfg = read(ROOT / "config/settings.json")
         self.cfg.update(feeds=[], trusted_sources=["demo"])
@@ -30,13 +32,16 @@ class Pipeline(unittest.TestCase):
             )
 
     def rows(self, query):
-        return [tuple(r) for r in self.db.execute(query)]
+        return [tuple(r.values()) for r in self.db.execute(query)]
 
     def test_demo_and_repeat(self):
         self.tick(self.items)
         self.tick(self.items)
         self.assertEqual(
-            self.rows("select count(*) from sqlite_master where type='table'"), [(3,)]
+            self.rows(
+                "select count(*) from information_schema.tables where table_schema=current_schema() and table_type='BASE TABLE' and table_name <> 'alembic_version'"
+            ),
+            [(3,)],
         )
         self.assertEqual(self.rows("select count(*) from news"), [(11,)])
         self.assertEqual(self.rows("select count(*) from stream"), [(8,)])
@@ -177,3 +182,19 @@ class Pipeline(unittest.TestCase):
             self.assertEqual(scheduler.main(), 0)
         self.assertEqual(job.call_count, 2)
         self.assertEqual([c.args[0] for c in sleep.call_args_list], [598, 597])
+
+    def test_terminal_and_retry(self):
+        with (
+            patch("engine.llm.infer", side_effect=TimeoutError),
+            self.assertLogs("engine.parser", level="ERROR"),
+        ):
+            self.assertEqual(self.tick([self.items[0], self.items[-1]]), 1)
+        self.assertEqual(
+            self.rows("select status from news order by id"),
+            [("accepted",), ("parsed",)],
+        )
+        with patch("engine.llm.infer", return_value=[]) as model:
+            self.tick()
+            self.tick(self.items[:1])
+            model.assert_called_once()
+        self.assertEqual(self.rows("select distinct status from news"), [("parsed",)])
