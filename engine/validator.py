@@ -1,74 +1,281 @@
 import json
+import re
 from collections import defaultdict
 from datetime import timedelta
+from urllib.parse import urlsplit
 
 from .collector import date
 
+PRIMARY_HOSTS = (
+    "zakupki.gov.ru",
+    "nalog.gov.ru",
+    "fedresurs.ru",
+    "kad.arbitr.ru",
+    "fssp.gov.ru",
+)
+CANCELLATION = re.compile(
+    r"(?:результат\w*\s+отмен|побед\w+\s+отмен|"
+    r"отмен\w+\s+(?:результат|закупк|тендер|контракт)|"
+    r"расторг\w+\s+договор)",
+    re.IGNORECASE,
+)
+MANUAL_REVIEW_CODES = {
+    "ambiguous",
+    "ambiguous_amount",
+    "ambiguous_context",
+    "check_amount",
+    "check_role",
+    "conflict",
+    "uncertain",
+}
+REASON_TEXT = {
+    "validated": "Факт прошёл проверки и может участвовать в выдаче.",
+    "ambiguous": "Нужно уточнить компанию: найдено несколько совпадений.",
+    "ambiguous_amount": "Сумма требует ручной проверки.",
+    "ambiguous_context": "Контекст события неоднозначен.",
+    "check_amount": "Не удалось надёжно связать сумму с событием.",
+    "check_role": "Нужно проверить роль компании в событии.",
+    "error": "Не удалось безопасно сопоставить компанию.",
+    "invalid_date": "Дата события или публикации отсутствует, недопустима либо вне срока.",
+    "inactive": "Для события не найдено действующей компании.",
+    "blocked": "URL публикации находится в списке блокировки.",
+    "unconfirmed": "Источник или URL не подтверждён настройками доверия.",
+    "not_found": "Компания не сопоставлена с реестром.",
+    "conflict": "Сопоставление компании неоднозначно.",
+    "uncertain": "Извлечённый факт требует ручной проверки.",
+    "result_cancelled": "Результат по связанному факту отменён.",
+    "conflicting_amounts": "Публикации по одному факту указывают разные суммы.",
+    "superseded_by_primary": "Публикация уступает связанному первичному документу.",
+    "duplicate": "Этот факт уже представлен другой публикацией.",
+}
+
+
+def _is_primary(event):
+    host = urlsplit(event["url"]).hostname or ""
+    return any(host == domain or host.endswith("." + domain) for domain in PRIMARY_HOSTS)
+
+
+def _fact_key(event):
+    case_ref = (event["case_ref"] or "").strip()
+    identity = case_ref or " ".join(event["quote"].casefold().split())
+    return (
+        event["inn"] or "",
+        event["event_type"],
+        identity,
+        event.get("company_role", ""),
+    )
+
+
+def _cancelled(event):
+    return bool(CANCELLATION.search(event["quote"]))
+
+
+def _candidate_rank(event, cfg, now):
+    checked_date = date(event.get("event_date") or event["published"])
+    fresh = checked_date is not None and timedelta(0) <= now - checked_date <= timedelta(
+        days=cfg["max_age_days"]
+    )
+    active = any(
+        company["active"] == "1" for company in json.loads(event["matches"])
+    )
+    return (
+        not _is_primary(event),
+        event["url"] in cfg["blocked_urls"],
+        event["source"] not in cfg["trusted_sources"]
+        and event["url"] not in cfg["confirmed_urls"],
+        event["map_status"] != "mapped",
+        bool(event["warning"]),
+        not fresh,
+        not active,
+        event["id"],
+    )
+
+
+def _reason(code, event, related, checked_date):
+    references = [
+        {
+            "url": item["url"],
+            "source": item["source"],
+            "amount_rub": item["amount_rub"],
+            "published": item["published"],
+            "event_date": item.get("event_date"),
+            "primary_source": _is_primary(item),
+        }
+        for item in related
+    ]
+    return json.dumps(
+        {
+            "reason_code": code,
+            "reason_text": REASON_TEXT.get(code, code.replace("_", " ").capitalize()),
+            "evidence": {
+                "fact_key": _fact_key(event),
+                "url": event["url"],
+                "source": event["source"],
+                "amount_rub": event["amount_rub"],
+                "event_date": event.get("event_date"),
+                "published": event["published"],
+                "freshness_date": checked_date.isoformat() if checked_date else None,
+                "related_publications": references,
+            },
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+
+
+def evaluate(events, cfg, now):
+    by_fact = defaultdict(list)
+    cancelled_facts = set()
+    for event in sorted(events, key=lambda item: item["id"]):
+        key = _fact_key(event)
+        by_fact[key].append(event)
+        trusted = (
+            event["source"] in cfg["trusted_sources"]
+            or event["url"] in cfg["confirmed_urls"]
+        )
+        if (
+            event["case_ref"]
+            and event["url"] not in cfg["blocked_urls"]
+            and trusted
+            and _cancelled(event)
+        ):
+            cancelled_facts.add(key)
+
+    conflict_facts = set()
+    primary_winners = {}
+    for key, group in by_fact.items():
+        if not key[2] or key in cancelled_facts:
+            continue
+        eligible = [
+            event for event in group if event["url"] not in cfg["blocked_urls"]
+        ]
+        if not eligible:
+            continue
+        primary = [event for event in eligible if _is_primary(event)]
+        considered = primary or eligible
+        amounts = {
+            event["amount_rub"]
+            for event in considered
+            if event["amount_rub"] is not None
+        }
+        if len(amounts) > 1:
+            conflict_facts.add(key)
+            continue
+        primary_winners[key] = min(
+            considered,
+            key=lambda event: _candidate_rank(event, cfg, now),
+        )
+
+    results = {}
+    for key, group in by_fact.items():
+        ordered = sorted(
+            group,
+            key=lambda event: _candidate_rank(event, cfg, now),
+        )
+        winner = primary_winners.get(key)
+        for event in ordered:
+            codes = []
+            if event["map_status"] != "mapped":
+                codes.append(event["map_status"])
+            if event["warning"]:
+                codes.append(event["warning"])
+
+            checked_date_value = event.get("event_date") or event["published"]
+            checked_date = date(checked_date_value)
+            if not checked_date or not timedelta(0) <= now - checked_date <= timedelta(
+                days=cfg["max_age_days"]
+            ):
+                codes.append("invalid_date")
+            if event["url"] in cfg["blocked_urls"]:
+                codes.append("blocked")
+            if (
+                event["source"] not in cfg["trusted_sources"]
+                and event["url"] not in cfg["confirmed_urls"]
+            ):
+                codes.append("unconfirmed")
+
+            matches = json.loads(event["matches"])
+            active = [company for company in matches if company["active"] == "1"]
+            if matches and not active:
+                codes.append("inactive")
+
+            if key in cancelled_facts:
+                codes.append("result_cancelled")
+            if key in conflict_facts:
+                codes.append("conflicting_amounts")
+            if winner and event["id"] != winner["id"] and key not in conflict_facts:
+                codes.append(
+                    "superseded_by_primary"
+                    if _is_primary(winner) and not _is_primary(event)
+                    else "duplicate"
+                )
+
+            if not codes and not active:
+                codes.append("not_found")
+
+            priority = (
+                "result_cancelled",
+                "conflicting_amounts",
+                "blocked",
+                "inactive",
+                "invalid_date",
+                "unconfirmed",
+                "superseded_by_primary",
+                "duplicate",
+                "not_found",
+            )
+            reason_code = next(
+                (code for code in priority if code in codes),
+                codes[0] if codes else "validated",
+            )
+            terminal_rejections = {
+                "blocked",
+                "conflicting_amounts",
+                "duplicate",
+                "inactive",
+                "invalid_date",
+                "not_found",
+                "result_cancelled",
+                "superseded_by_primary",
+                "unconfirmed",
+            }
+            manual_review = reason_code not in terminal_rejections and (
+                reason_code in MANUAL_REVIEW_CODES
+                or event["map_status"] in {"ambiguous", "conflict"}
+                or event["warning"] in MANUAL_REVIEW_CODES
+            )
+            status = (
+                "validated"
+                if not codes
+                else "needs_manual_review"
+                if manual_review
+                else "rejected"
+            )
+            results[event["id"]] = {
+                "status": status,
+                "is_valid": 1 if status == "validated" else None if manual_review else 0,
+                "reason": _reason(reason_code, event, group, checked_date),
+                "approved": active if status == "validated" else [],
+            }
+    return results
+
 
 def run(db, cfg, now):
-    events = db.execute("""SELECT e.*,n.source,n.url,n.published,n.case_ref
-                           FROM events e JOIN news n ON n.id=e.news_id""").fetchall()
-    conflicts = defaultdict(set)
-    disputed = set()
-    for e in events:
-        if e["warning"]:
-            disputed.add((e["news_id"], e["event_type"]))
-        if e["case_ref"] and e["url"] not in cfg["blocked_urls"]:
-            conflicts[e["case_ref"]].add(
-                (
-                    e["event_type"],
-                    e["inn"],
-                    e["sector"],
-                    e["amount_rub"],
-                    bool(e["warning"]),
-                )
-            )
-    seen = set()
-    for e in sorted(events, key=lambda row: row["id"]):
-        issues = []
-        if e["map_status"] != "mapped":
-            issues.append(e["map_status"])
-        if e["warning"]:
-            issues.append(e["warning"])
-        elif (e["news_id"], e["event_type"]) in disputed:
-            issues.append("disputed_article")
-        dt = date(e["published"])
-        if not dt or not timedelta(0) <= now - dt <= timedelta(
-            days=cfg["max_age_days"]
-        ):
-            issues.append("invalid_date")
-        if e["url"] in cfg["blocked_urls"]:
-            issues.append("blocked")
-        if (
-            e["source"] not in cfg["trusted_sources"]
-            and e["url"] not in cfg["confirmed_urls"]
-        ):
-            issues.append("unconfirmed")
-        if e["case_ref"] and len(conflicts[e["case_ref"]]) > 1:
-            issues.append("conflicting_reports")
-        matches = json.loads(e["matches"])
-        active = [c for c in matches if c["active"] == "1"]
-        if matches and not active:
-            issues.append("inactive")
-        key = (
-            e["case_ref"] or " ".join(e["quote"].casefold().split()),
-            e["event_type"],
-            e["inn"],
-            e["sector"],
-        )
-        if not issues:
-            if key in seen:
-                issues.append("duplicate")
-            else:
-                seen.add(key)
-        approved = [] if issues else active
+    events = db.execute(
+        """SELECT e.*,n.source,n.url,n.published,n.case_ref
+           FROM events e JOIN news n ON n.id=e.news_id"""
+    ).fetchall()
+    results = evaluate(events, cfg, now)
+    for event_id, decision in results.items():
         db.execute(
-            """UPDATE events SET status=%s,is_valid=%s,reason=%s,approved=%s WHERE id=%s""",
+            """UPDATE events SET status=%s,is_valid=%s,reason=%s,approved=%s
+               WHERE id=%s""",
             (
-                "validated" if approved else "rejected",
-                int(bool(approved)),
-                ", ".join(issues) or f"active {len(active)}/{len(matches)}",
-                json.dumps(approved, ensure_ascii=False),
-                e["id"],
+                decision["status"],
+                decision["is_valid"],
+                decision["reason"],
+                json.dumps(decision["approved"], ensure_ascii=False),
+                event_id,
             ),
         )
