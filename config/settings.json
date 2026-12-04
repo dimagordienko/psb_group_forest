@@ -1,5 +1,11 @@
 {
- "feeds": [{"name":"rbc","url":"https://rssexport.rbc.ru/rbcnews/news/30/full.rss","full_text":false}],
+ "feeds": [
+  {"name":"rbc","adapter":"rbc","url":"https://rssexport.rbc.ru/rbcnews/news/30/full.rss"},
+  {"name":"ria","adapter":"ria","url":"https://ria.ru/export/rss2/archive/index.xml","full_text":true},
+  {"name":"e1","adapter":"regional","url":"https://www.e1.ru/rss-feeds/rss.xml"},
+  {"name":"63ru","adapter":"regional","url":"https://63.ru/rss-feeds/rss.xml"},
+  {"name":"vacancies","adapter":"vacancies","url":"https://opendata.trudvsem.ru/api/v1/vacancies/region/6600000000000?limit=100","max_pages":20}
+ ],
  "trusted_sources": [],
  "confirmed_urls": [],
  "blocked_urls": [],

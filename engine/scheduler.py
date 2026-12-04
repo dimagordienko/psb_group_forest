@@ -1,7 +1,6 @@
 import argparse
 import json
 import logging
-import os
 import time
 from contextlib import closing
 from datetime import datetime, timezone
@@ -12,7 +11,8 @@ from psycopg.rows import dict_row
 
 from . import collector, demo, filter, mapper, output, parser, rules, validator
 from .contracts import Settings
-from .database import schema_for, upgrade
+from .database import DatabaseConfigurationError, database_url, schema_for, upgrade
+from .local_postgres import prepare_local_database
 
 logger = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,7 +29,7 @@ def connect(folder, migrate=True):
     if migrate:
         upgrade(folder)
     db = psycopg.connect(
-        os.environ["DATABASE_URL"], autocommit=True, row_factory=dict_row
+        database_url(), autocommit=True, row_factory=dict_row
     )
     with db.transaction():
         db.execute(f"SET search_path TO {schema}")
@@ -48,10 +48,11 @@ def cycle(db, folder, registry, cfg, items=(), stage="all", now=None):
                 collector.save(db, item)
         for feed in cfg["feeds"]:
             try:
-                with db.transaction():
-                    collector.feed(db, feed)
+                collector.feed(db, feed)
             except Exception:
-                logger.exception("Ошибка ленты %s", feed.get("name"))
+                if db.closed:
+                    raise
+                logger.exception("Ошибка источника %s", feed.get("name"))
                 errors += 1
     if stage in ("all", "filter"):
         with db.transaction():
@@ -103,7 +104,11 @@ def main():
         "demo.csv" if sample else "registry.csv"
     )
     interval = 600
-    upgrade(folder)
+    try:
+        prepare_local_database()
+        upgrade(folder)
+    except DatabaseConfigurationError as exc:
+        cli.exit(1, f"{exc}\n")
     while True:
         start = time.monotonic()
         try:

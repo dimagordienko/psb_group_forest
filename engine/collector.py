@@ -1,14 +1,28 @@
-"""Входные адаптеры. URL служит ключом публикации."""
+"""Загрузка и транзакционная обработка страниц источников."""
 
 import logging
-import xml.etree.ElementTree as ET
+import time
+from collections import Counter
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
-from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from http.client import IncompleteRead
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from .contracts import Publication
+from .database import (
+    begin_collection,
+    collection_lock,
+    record_collection_failure,
+    record_collection_page,
+    save_publication,
+)
 
 logger = logging.getLogger(__name__)
+RETRYABLE = {408, 429, 500, 502, 503, 504}
+MAX_BYTES = 4_000_000
 
 
 def date(value):
@@ -53,62 +67,163 @@ def clean(html, article=False):
     return " ".join(" ".join(parser.parts).split())
 
 
-def download(url):
-    if urlparse(url).scheme not in ("http", "https"):
+class RiaText(HTMLParser):
+    """RIA publishes paragraphs in article__text blocks rather than p tags."""
+
+    def __init__(self):
+        super().__init__()
+        self.depth = 0
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        if self.depth:
+            if tag not in ("br", "img", "hr", "input", "meta", "link", "source", "wbr"):
+                self.depth += 1
+        elif "article__text" in dict(attrs).get("class", "").split():
+            self.depth = 1
+
+    def handle_endtag(self, tag):
+        if self.depth and tag not in ("br", "img", "hr", "input", "meta", "link", "source", "wbr"):
+            self.depth -= 1
+
+    def handle_data(self, data):
+        if self.depth:
+            self.parts.append(data)
+
+
+def ria_text(html):
+    parser = RiaText()
+    parser.feed(html)
+    return " ".join(" ".join(parser.parts).split())
+
+
+class SameHostRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        previous, target = urlsplit(req.full_url), urlsplit(newurl)
+        if (
+            target.hostname != previous.hostname
+            or target.port != previous.port
+            or target.scheme not in ("http", "https")
+            or (previous.scheme == "https" and target.scheme != "https")
+            or target.username is not None
+            or target.password is not None
+            or req.has_header("Authorization")
+        ):
+            raise HTTPError(req.full_url, code, "Недопустимый редирект источника", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+urlopen = build_opener(SameHostRedirect()).open
+
+
+def retry_delay(headers, attempt):
+    value = headers.get("Retry-After", "") if headers else ""
+    try:
+        seconds = int(value)
+    except ValueError:
+        until = date(value)
+        seconds = (until - datetime.now(timezone.utc)).total_seconds() if until else 0
+    return max(2 ** attempt, min(seconds, 60))
+
+
+def download(url, *, data=None, headers=None):
+    address = urlsplit(url)
+    if address.scheme not in ("http", "https") or not address.hostname:
         raise ValueError("Ожидается HTTP(S)")
-    with urlopen(
-        Request(url, headers={"User-Agent": "SME-monitor/0.1"}), timeout=12
-    ) as r:
-        raw = r.read(4_000_001)
-        if len(raw) > 4_000_000:
-            raise ValueError("Ответ больше 4 МБ")
-        return raw, r.headers.get_content_charset() or "utf-8"
+    request = Request(url, data=data, headers={"User-Agent": "SME-monitor/0.1", **(headers or {})})
+    for attempt in range(3):
+        delay = 2 ** attempt
+        try:
+            with urlopen(request, timeout=12) as r:
+                raw = r.read(MAX_BYTES + 1)
+                if len(raw) > MAX_BYTES:
+                    raise ValueError("Ответ больше 4 МБ")
+                return raw, r.headers.get_content_charset() or "utf-8"
+        except HTTPError as exc:
+            if exc.code not in RETRYABLE or attempt == 2:
+                exc.close()
+                raise
+            delay = retry_delay(exc.headers, attempt)
+            exc.close()
+        except (URLError, TimeoutError, ConnectionError, IncompleteRead):
+            if attempt == 2:
+                raise
+        time.sleep(delay)
 
 
 def save(db, item):
-    from .contracts import Publication
+    return save_publication(db, Publication.model_validate(item))
 
-    item = Publication.model_validate(item).model_dump()
-    db.execute(
-        """INSERT INTO news(source,url,title,body,published,case_ref)
-                  VALUES(%(source)s,%(url)s,%(title)s,%(body)s,%(published)s,%(case_ref)s)
-                  ON CONFLICT(url) DO NOTHING""",
-        item,
-    )
+
+def adapter_for(cfg):
+    from .registry_api_adapters import ArbitrationAdapter, FsspAdapter
+    from .registry_exports import EisAdapter, FnsAdapter
+    from .source_adapters import FeedAdapter, RbcAdapter, RegionalAdapter, RiaAdapter, VacanciesAdapter
+
+    adapter = cfg.get("adapter") or {"rbc": "rbc", "ria": "ria"}.get(cfg["name"], "rss")
+    adapters = {
+        "rss": FeedAdapter,
+        "rbc": RbcAdapter,
+        "ria": RiaAdapter,
+        "regional": RegionalAdapter,
+        "vacancies": VacanciesAdapter,
+        "eis": EisAdapter,
+        "fns": FnsAdapter,
+        "arbitration": ArbitrationAdapter,
+        "fssp": FsspAdapter,
+    }
+    return adapter, adapters[adapter](cfg, download)
+
+
+def store_page(db, page):
+    counts = Counter(skipped=page.skipped, warnings=page.warnings)
+    for entry in page.items:
+        if entry.replaces_url and entry.replaces_url != entry.publication.url:
+            target = entry.publication.model_copy(update={"url": entry.replaces_url})
+            counts[save_publication(db, target, retracted=True, incomplete=True)] += 1
+        counts[save_publication(
+            db, entry.publication, retracted=entry.retracted, incomplete=entry.incomplete
+        )] += 1
+    return counts
 
 
 def feed(db, cfg):
-    root = ET.fromstring(download(cfg["url"])[0])
-    for item in root.findall(".//item") + root.findall("{*}entry"):
-        link = item.find("{*}link")
-        if link is None:
-            continue
-        url = (link.get("href") or link.text or "").strip()
-        if not url or db.execute("SELECT 1 FROM news WHERE url=%s", (url,)).fetchone():
-            continue
-
-        def field(*names, item=item):
-            return next((v for n in names if (v := item.findtext("{*}" + n))), "")
-
-        body = clean(field("full-text", "encoded", "content", "description", "summary"))
-        if (
-            cfg.get("full_text")
-            and urlparse(url).hostname == urlparse(cfg["url"]).hostname
-        ):
-            try:
-                raw, encoding = download(url)
-                body = clean(raw.decode(encoding, "replace"), True) or body
-            except Exception:
-                logger.warning("Доступен только текст ленты %s", url, exc_info=True)
-        title = field("title").strip()
-        if title:
-            save(
-                db,
-                {
-                    "source": cfg["name"],
-                    "url": url,
-                    "title": title,
-                    "body": body,
-                    "published": field("pubDate", "published", "updated", "date"),
-                },
-            )
+    kind, adapter = adapter_for(cfg)
+    source = cfg["name"]
+    entrypoint = adapter.entrypoint if hasattr(adapter, "entrypoint") else cfg["url"]
+    key = f"{kind}:{entrypoint}"
+    limit = cfg.get("max_pages", 10)
+    visited = set()
+    total = Counter()
+    with collection_lock(db, source, key) as acquired:
+        if not acquired:
+            logger.info("Источник %s уже обрабатывается", source)
+            return
+        saved = begin_collection(db, source, key)
+        try:
+            cursor = adapter.start_cursor(saved)
+            for index in range(limit):
+                visited.add(cursor)
+                page = adapter.page(cursor)
+                if page.next_cursor in visited:
+                    raise ValueError("Обнаружен цикл пагинации")
+                with db.transaction():
+                    counts = store_page(db, page)
+                    record_collection_page(
+                        db, source, key, page.next_cursor, counts,
+                        deferred=page.next_cursor is not None and index + 1 == limit,
+                        success_cursor=page.success_cursor,
+                    )
+                total.update(counts)
+                if page.next_cursor is None:
+                    break
+                cursor = page.next_cursor
+        except Exception as exc:
+            if not db.closed:
+                try:
+                    record_collection_failure(db, source, key, f"{type(exc).__name__}: {exc}")
+                except Exception:
+                    logger.exception("Не удалось записать ошибку источника %s", source)
+            raise
+        finally:
+            logger.info("Источник %s, запрошено страниц %d, результаты %s", source, len(visited), dict(total))
