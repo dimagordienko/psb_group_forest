@@ -1,0 +1,41 @@
+name: psb-msp
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-psb}
+      POSTGRES_USER: ${POSTGRES_USER:-psb}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", 'PGPASSWORD="$$POSTGRES_PASSWORD" psql -X -w -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -c "SELECT 1" >/dev/null']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+  migrations:
+    image: psb-msp-app
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: &database_url postgresql://${POSTGRES_USER:-psb}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-psb}
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+  app:
+    image: psb-msp-app
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: *database_url
+      LLM_URL: ${LLM_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_KEY: ${LLM_KEY:-}
+    volumes:
+      - ./runtime/docker:/app/runtime
+      - ./config:/app/config:ro
+      - ./data:/app/data:ro
+volumes:
+  pgdata:

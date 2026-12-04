@@ -1,0 +1,10 @@
+*
+!requirements.txt
+!main.py
+!alembic.ini
+!engine/
+!migrations/
+!tests/
+**/__pycache__
+**/*.pyc
+**/.env*

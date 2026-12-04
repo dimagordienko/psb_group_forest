@@ -5,3 +5,6 @@ __pycache__/
 .pytest_cache/
 runtime/
 *.sqlite*
+.env
+.env.*
+!.env.example

@@ -4,7 +4,34 @@
 
 Создайте базу PostgreSQL UTF8 и выдайте пользователю право CREATE в ней. Подставьте параметры подключения ниже. Имя схемы зависит от --out и выводится в журнал. Старые локальные базы автоматически не переносятся. См. [обоснование дополнений](docs/design.md) и [настройку LLM](docs/parser.md). Если используете обычный psycopg без binary, добавьте каталог bin PostgreSQL в PATH.
 
-## Запуск
+## Docker Compose
+
+Включите Docker Desktop в режиме Linux-контейнеров. Из корня проекта в PowerShell выполните
+
+```powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+# Перед первым запуском заполните POSTGRES_PASSWORD в .env
+docker compose config -q
+docker compose up -d --build
+docker compose ps
+docker compose logs -f app
+```
+
+Используйте уникальный пароль, например 64 случайных шестнадцатеричных символа. Реквизиты подставляются в URL без экранирования. Секреты храните в локальном .env. Смена пароля в файле не меняет пароль в уже созданной БД.
+
+Сервис `migrations` ждёт готовности PostgreSQL на `postgres:5432` и выполняет `python -m alembic upgrade head` для рабочей схемы. После его успешного завершения запускается `app` в режиме watch. Код приложения при старте проверяет ту же ревизию. При ошибке смотрите `docker compose logs migrations`. Порт БД наружу не публикуется. Для модели на Windows используйте host.docker.internal в LLM_URL. Пустой LLM_URL включает локальные шаблоны.
+
+```powershell
+docker compose exec app python -m alembic current
+docker compose exec -e LLM_URL= app python -m unittest discover -v
+docker compose exec -e LLM_URL= app python main.py demo
+docker compose stop
+docker compose start
+```
+
+Результаты находятся в `runtime/docker/live` и `runtime/docker/demo`. Каталоги config и data подключены только для чтения. База сохраняется в именованном томе pgdata. Для удаления контейнеров с сохранением базы используйте `docker compose down` без флага удаления томов. База Windows автоматически не переносится. На Linux дайте UID 10001 право записи в runtime/docker.
+
+## Запуск без Docker
 
 В PowerShell из корня проекта выполните
 
