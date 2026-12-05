@@ -1,11 +1,79 @@
+import re
+def is_negated(text, position):
+    before = text[max(0, position - 120):position]
+    current_part = re.split(r"[.!?;:\n]", before)[-1]
+    return bool(re.search(r"\bне\b", current_part))
 def run(db, rules):
-    words = {w.casefold() for rule in rules.values() for w in rule["keywords"]}
-    for row in db.execute(
+    rows = db.execute(
         "SELECT * FROM news WHERE status='new' FOR UPDATE SKIP LOCKED"
-    ).fetchall():
-        text = (row["title"] + " " + row["body"]).casefold()
-        hits = sorted(w for w in words if w in text)
+    ).fetchall()
+
+    for row in rows:
+        title = row["title"] or ""
+        body = row["body"] or ""
+        text = (title + " " + body).casefold()
+
+        matches = []
+        diagnostics = []
+
+        for rule_name, rule in rules.items():
+            keyword_hits = []
+
+            for word in rule.get("keywords", []):
+                word_lower = word.casefold()
+
+                for found in re.finditer(re.escape(word_lower), text):
+                    if not is_negated(text, found.start()):
+                        keyword_hits.append(word)
+                        break
+
+            pattern = rule.get("pattern")
+            all_pattern_hits = (
+                list(re.finditer(pattern, text, re.IGNORECASE))
+                if pattern
+                else []
+            )
+            pattern_hits = [
+                found
+                for found in all_pattern_hits
+                if not is_negated(text, found.start())
+            ]
+
+            if pattern_hits:
+                reasons = ["совпала фраза действия"]
+
+                if keyword_hits:
+                    reasons.append("слова: " + ", ".join(keyword_hits))
+
+                if rule.get("why"):
+                    reasons.append("почему событие важно: " + rule["why"])
+
+                matches.append(f"{rule_name} ({'; '.join(reasons)})")
+
+
+            elif all_pattern_hits:
+
+                matches.append(
+
+                    f"{rule_name} (фраза найдена, есть отрицание; передано на проверку)"
+
+                )
+
+            elif keyword_hits:
+                diagnostics.append(
+                    f"{rule_name}: найдены слова "
+                    + ", ".join(keyword_hits)
+                    + ", но фраза действия не совпала"
+                )
+
+        if not matches and not diagnostics:
+            diagnostics.append("Не найдены слова и фразы из правил")
+
         db.execute(
             "UPDATE news SET status=%s,keywords=%s WHERE id=%s",
-            ("accepted" if hits else "parsed", ", ".join(hits), row["id"]),
+            (
+                "accepted" if matches else "parsed",
+                "; ".join(matches or diagnostics),
+                row["id"],
+            ),
         )
