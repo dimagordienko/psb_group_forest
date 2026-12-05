@@ -8,118 +8,94 @@
 </head>
 <body class="client">
 <aside><div class="brand"><i aria-hidden="true"></i>ПСБ</div>
-<nav aria-label="Разделы клиента"><a href="#overview"><span>▦</span>Обзор</a><a href="#companies"><span>▥</span>Компании</a><a href="#events"><span>◷</span>События</a></nav>
+<nav aria-label="Разделы клиента"><a href="#overview"><span>▦</span>Обзор</a><a href="#companies"><span>▥</span>Компании</a><a href="#events"><span>◷</span>События</a><a href="#stats"><span>◫</span>Статистика</a></nav>
 <footer><a href="/admin">Администратор ↗</a></footer></aside>
-<main><header class="mast"><div><div class="role">Кабинет клиента</div><h1 id="title">Сигналы для МСП</h1></div><label>Источник данных<select id="dataset"><option value="demo">Демоданные</option><option value="live">Рабочий поток</option></select></label></header>
-<form id="filters"><div class="filters">
-<label>Период<select id="period"><option value="">За всё время</option><option value="30">Последние 30 дней</option><option value="7">Последние 7 дней</option></select></label>
+<main>
+<section id="work-view" hidden>
+<header class="overview-bar">
+<div class="overview-title"><div class="role">Кабинет клиента</div><h1 id="title">Сигналы для МСП</h1></div>
+<div class="kpi-strip" id="kpi-strip"></div>
+<div class="overview-actions">
+<select id="dataset" aria-label="Источник данных"><option value="demo">Демоданные</option><option value="live">Рабочий поток</option></select>
+<select id="signal-type" aria-label="Тип сигнала"><option value="">Все сигналы</option><option value="sale">Триггеры</option><option value="risk">Риски</option></select>
+<button id="refresh" class="button primary" type="button">Обновить</button>
+<label class="auto-toggle"><input id="auto" type="checkbox" checked> Авто</label>
+<a class="stats-link" href="#stats">Статистика →</a>
+</div>
+</header>
+<div class="overview-layout">
+<section class="feed-panel" aria-labelledby="heading"><div class="section-title"><h2 id="heading">Лента сигналов</h2><span id="count"></span></div><div class="feed-scroll" id="feed-scroll"><div id="feed-rows"></div></div></section>
+<aside class="secondary-panel"><form id="filters">
+<label>Поиск<input aria-label="Поиск" id="search" type="search" placeholder="Компания, ИНН, событие"></label>
+<label>Период<select id="period"><option value="">За всё время</option><option value="30">30 дней</option><option value="7">7 дней</option></select></label>
 <label>Регион<select id="region"><option value="">Все регионы</option></select></label>
 <label>Тип события<select id="event"><option value="">Все типы</option></select></label>
 <label>Значимость<select id="level"><option value="">Все уровни</option><option value="high">Высокая</option><option value="medium">Средняя</option><option value="low">Низкая</option><option value="unknown">Не рассчитана</option></select></label>
-</div><div class="tools"><input aria-label="Поиск" id="search" type="search" placeholder="Поиск по компании, ИНН или событию"><select id="sort" aria-label="Сортировка"><option value="score">По значимости</option><option value="date">По дате</option><option value="name">По названию компании</option></select><select id="direction" aria-label="Порядок сортировки"><option value="desc">По убыванию</option><option value="asc">По возрастанию</option></select><button type="reset">Сбросить</button></div></form>
-<section class="panel"><div class="section-title"><h2 id="heading"></h2><span id="count"></span></div><div class="scroll"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div></section>
-<p id="status" role="status"></p></main>
-<dialog id="signal-dialog" class="signal-dialog" aria-labelledby="dialog-title">
-  <header><div class="signal-heading"><h2 id="dialog-title">Карточка сигнала<span id="dialog-company"></span></h2><span id="dialog-date"></span></div>
-    <form method="dialog"><button aria-label="Закрыть карточку" autofocus>×</button></form>
-  </header>
-  <div id="dialog-content"></div>
-</dialog>
+<div class="sort-tools"><select id="sort" aria-label="Сортировка"><option value="score">Значимость</option><option value="date">Дата</option><option value="name">Название</option></select><select id="direction" aria-label="Порядок"><option value="desc">По убыванию</option><option value="asc">По возрастанию</option></select></div>
+<button type="reset" class="button secondary">Сбросить</button>
+</form></aside>
+</div><p id="status" role="status"></p>
+</section>
+<section id="stats-view" hidden>
+<header class="stats-header"><div><div class="role">Аналитика</div><h1>Статистика</h1></div><div class="stats-actions">
+<div class="segments" id="stats-period"><button data-period="24h">24 часа</button><button data-period="7d">7 дней</button><button class="active" data-period="30d">30 дней</button><button data-period="all">Всё время</button></div>
+<button id="stats-refresh" class="button primary">Обновить</button><button id="stats-csv" class="button secondary">Экспорт CSV</button><button id="stats-json" class="button secondary">Скачать JSON</button>
+<label class="auto-toggle"><input id="stats-auto" type="checkbox" checked> Авто</label></div></header>
+<div id="stats-updated" class="stats-updated"></div>
+<div id="stats-loading" class="skeleton-grid"><div></div><div></div><div></div><div></div></div>
+<div id="stats-error" class="load-error" hidden><span>Не удалось загрузить статистику.</span><button id="stats-retry" class="button secondary">Повторить</button></div>
+<div id="stats-content" hidden>
+<section class="stats-section"><h2>Сводка</h2><div id="summary-cards" class="summary-cards"></div></section>
+<section class="stats-section"><h2>Воронка пайплайна</h2><div id="funnel" class="funnel"></div></section>
+<div class="stats-grid">
+<section class="stats-section"><h2>Причины отказов</h2><div id="rejections" class="data-table"></div></section>
+<section class="stats-section"><h2>Источники</h2><div id="sources" class="data-table"></div></section>
+<section class="stats-section"><h2>События и триггеры</h2><div id="event-types" class="bars"></div><div id="trigger-types" class="bars"></div></section>
+<section class="stats-section"><h2>Топ компаний</h2><div id="top-companies" class="data-table"></div></section>
+<section class="stats-section"><h2>История запусков</h2><div id="runs" class="data-table"></div></section>
+<section class="stats-section"><h2>Качество и надёжность</h2><div id="quality" class="quality"></div></section>
+<section class="stats-section"><h2>Покрытие компаний</h2><div id="coverage" class="quality"></div></section>
+<section class="stats-section"><h2>Последние ошибки</h2><div id="errors" class="data-table"></div></section>
+</div></div>
+</section>
+</main>
+<dialog id="signal-dialog" class="signal-dialog" aria-labelledby="dialog-title"><header><div class="signal-heading"><h2 id="dialog-title">Карточка сигнала<span id="dialog-company"></span></h2><span id="dialog-date"></span></div><form method="dialog"><button aria-label="Закрыть карточку" autofocus>×</button></form></header><div id="dialog-content"></div></dialog>
 <script>
-const el=id=>document.getElementById(id)
-const esc=value=>String(value??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
-const levels={high:'Высокая',medium:'Средняя',low:'Низкая',unknown:'Не рассчитана'}
-const types={tender:'Тендер',contract:'Контракт',branch:'Расширение',jobs:'Вакансии',tax:'Налоговый риск',court:'Судебный риск',split:'Изменение капитала',channel:'Новый канал сбыта',industry:'Отраслевая поддержка',trade:'Экспорт / импорт',subsidiary:'Дочерняя компания',cash:'Свободные средства'}
-const views={overview:'Сигналы для МСП',companies:'Компании',events:'События'}
-let signals=[],request=0
-function options(id,values,label){
-  const select=el(id), previous=select.value
-  select.replaceChildren(select.options[0])
-  for(const value of [...new Set(values.filter(Boolean))].sort((a,b)=>label(a).localeCompare(label(b),'ru')))select.add(new Option(label(value),value))
-  select.value=values.includes(previous)?previous:''
-}
-function productName(value){return '<span class="product-name">'+esc(value)+'</span>'}
+const el=id=>document.getElementById(id),esc=value=>String(value??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),fmt=n=>new Intl.NumberFormat('ru-RU').format(Number(n||0));
+const levels={high:'Высокая',medium:'Средняя',low:'Низкая',unknown:'Не рассчитана'},types={tender:'Тендер',contract:'Контракт',branch:'Расширение',jobs:'Вакансии',tax:'Налоговый риск',court:'Судебный риск',split:'Изменение капитала',channel:'Новый канал сбыта',industry:'Отраслевая поддержка',trade:'Экспорт / импорт',subsidiary:'Дочерняя компания',cash:'Свободные средства'};
+const views={overview:'Сигналы для МСП',companies:'Компании',events:'События',stats:'Статистика'};let signals=[],request=0,statsData=null,statsPeriod='30d';
+function options(id,values,label){const s=el(id),previous=s.value;s.replaceChildren(s.options[0]);for(const v of [...new Set(values.filter(Boolean))].sort((a,b)=>label(a).localeCompare(label(b),'ru')))s.add(new Option(label(v),v));if(values.includes(previous))s.value=previous}
+function relative(iso){if(!iso)return '';const d=new Date(iso),m=Math.round((Date.now()-d)/60000);if(m<1)return 'только что';if(m<60)return m+' мин назад';if(m<1440)return Math.floor(m/60)+' ч назад';return Math.floor(m/1440)+' дн назад'}
+function exact(iso){const d=new Date(iso);return Number.isNaN(+d)?'':d.toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})+' МСК'}
 function render(){
-  const view=Object.hasOwn(views,location.hash.slice(1))?location.hash.slice(1):'overview'
-  for(const link of document.querySelectorAll('nav a'))link.setAttribute('aria-current',link.hash==='#'+view?'page':'false')
-  el('title').textContent=views[view]
-  const query=el('search').value.trim().toLowerCase(), days=Number(el('period').value)
-  const rows=signals.filter(r=>(!days||Date.parse(r.published)>=Date.now()-days*86400000)
-    &&(!el('level').value||r.significance===el('level').value)
-    &&(!el('event').value||r.event_type===el('event').value)
-    &&(!el('region').value||r.region===el('region').value)
-    &&[r.company,r.inn,r.quote,r.product,r.rationale,r.region,types[r.event_type]||r.event_type].join(' ').toLowerCase().includes(query))
-  rows.sort((a,b)=>{
-    const direction=el('direction').value==='asc'?1:-1
-    const byDate=(Date.parse(a.published)||0)-(Date.parse(b.published)||0)
-    if(el('sort').value==='name')return direction*a.company.localeCompare(b.company,'ru')||-byDate
-    if(el('sort').value==='date')return direction*byDate
-    return direction*((a.score??-1)-(b.score??-1))||-byDate
-  })
-  const companies=view==='companies', events=view==='events'
-  const headers=companies?['Компания','Регион','Сигналы','Высокая значимость']:events?['Событие','Компания','Публикация','Предложения и риски']:['Компания','Событие','Предложение / риск','Обоснование']
-  el('heading').textContent=companies?'Компании с сигналами':events?'Лента событий':'Лента сигналов'
-  el('head').innerHTML='<tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr>'
-  const groups=new Map()
-  for(const r of rows){
-    const key=companies?r.inn||r.company:events?JSON.stringify([r.inn,r.event_type,r.url,r.published,r.quote]):groups.size
-    if(!groups.has(key))groups.set(key,[])
-    groups.get(key).push(r)
-  }
-  el('count').textContent='Найдено: '+groups.size
-
-  el('rows').innerHTML=[...groups.values()].map(group=>{
-    const r=group[0],date=new Date(r.published), name=esc(r.company),region=esc(r.region||'—')
-    const company='<b class="company-name">'+name+'</b><small>'+region+' · ИНН '+esc(r.inn)+'</small>'
-    const event='<span class="tag '+esc(r.significance)+'">'+esc(levels[r.significance])+'</span><small>'+(Number.isNaN(+date)?'':date.toLocaleDateString('ru-RU'))+'</small><span class="tag">'+esc(types[r.event_type]||r.event_type)+'</span>'
-    const cardId='signal-'+encodeURIComponent(r.id||signals.indexOf(r))
-    const demo=el('dataset').value==='demo'
-    const source=demo?'<a href="#'+cardId+'" data-source="'+cardId+'">Демоисточник</a>':
-      r.url?'<a href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer">'+esc(r.source||'Открыть источник')+'</a>':esc(r.source||'Источник не указан')
-    const published=r.published&&!Number.isNaN(+date)?date.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'}):''
-    const primaryFields=[
-      ['Результат обработки',group.map(item=>item.product).join('\n')],
-      ['Обоснование',[...new Set(group.map(item=>item.rationale).filter(Boolean))].join('\n')],
-      ['Цитата из источника',r.quote]
-    ]
-    const secondaryFields=[
-      ['Ключевые слова',r.keywords],['Номер дела или закупки',r.case_ref],
-      ['Основание оценки',r.basis],['Баллы значимости',r.score],
-      ['Вес события',r.weight],['Приоритет',r.priority],
-      ['Код деятельности (ОКВЭД)',r.okved],['Тип события',types[r.event_type]||r.event_type],
-      ['Регион',r.region],['ИНН',r.inn]
-    ]
-    const fieldRows=fields=>fields.filter(([,v])=>v!=null&&v!=='').map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')
-    const secondary=fieldRows(secondaryFields)
-    const details=secondary?'<details><summary>Подробнее</summary><dl>'+secondary+'</dl></details>':''
-    const card='<button class="more" type="button" aria-haspopup="dialog" data-source="'+cardId+'">Открыть<br>карточку</button>'+
-      '<template id="'+cardId+'" data-company-name="'+name+'" data-published="'+esc(published)+'"><dl class="signal-overview">'+fieldRows(primaryFields)+'</dl>'+details+'</template>'
-    const evidence='<p class="rationale">'+esc(events?r.quote:r.rationale)+'</p><small>Источник: '+source+'</small>'+card
-    const cells=companies?['<button type="button" class="company company-name" data-company="'+esc(r.inn||r.company)+'">'+name+'</button>',region,group.length,group.filter(item=>item.significance==='high').length]:events?[event,company,evidence,group.map(item=>productName(item.product)).join('<br>')]:[company,event,productName(r.product)+'<small class="signal-kind">'+(r.kind==='risk'?'Риск':'Предложение')+'</small>',evidence]
-    return '<tr>'+cells.map(cell=>'<td>'+cell+'</td>').join('')+'</tr>'
-  }).join('')||'<tr><td colspan="'+headers.length+'" class="empty">Сигналов по выбранным условиям нет.</td></tr>'
+const view=Object.hasOwn(views,location.hash.slice(1))?location.hash.slice(1):'overview';
+for(const a of document.querySelectorAll('nav a'))a.setAttribute('aria-current',a.hash=== '#'+view?'page':'false');
+el('work-view').hidden=view==='stats';el('stats-view').hidden=view!=='stats';el('title').textContent=views[view];
+if(view==='stats'){loadStats();return}
+const query=el('search').value.trim().toLowerCase(),days=Number(el('period').value);
+let rows=signals.filter(r=>(!days||Date.parse(r.published)>=Date.now()-days*86400000)&&(!el('level').value||r.significance===el('level').value)&&(!el('event').value||r.event_type===el('event').value)&&(!el('region').value||r.region===el('region').value)&&(!el('signal-type').value||r.kind===el('signal-type').value)&&[r.company,r.inn,r.quote,r.product,r.rationale,r.region,types[r.event_type]||r.event_type].join(' ').toLowerCase().includes(query));
+rows.sort((a,b)=>{const dir=el('direction').value==='asc'?1:-1,bd=(Date.parse(a.published)||0)-(Date.parse(b.published)||0);if(el('sort').value==='name')return dir*a.company.localeCompare(b.company,'ru')||-bd;if(el('sort').value==='date')return dir*bd;return dir*((a.score??-1)-(b.score??-1))||-bd});
+const companies=view==='companies',events=view==='events';
+const keyFn=r=>companies?r.inn||r.company:events?JSON.stringify([r.inn,r.event_type,r.url,r.published,r.quote]):r.id||r.inn+'-'+r.event_type+'-'+r.product;
+const groups=new Map();for(const r of rows){const k=keyFn(r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
+el('heading').textContent=companies?'Компании с сигналами':events?'Лента событий':'Лента сигналов';el('count').textContent='Найдено: '+fmt(groups.size);
+el('kpi-strip').innerHTML='<div class="kpi-chip"><strong>'+fmt(rows.length)+'</strong><span>сигналов</span></div><div class="kpi-chip"><strong>'+fmt(new Set(rows.map(r=>r.inn||r.company)).size)+'</strong><span>компаний</span></div><div class="kpi-chip"><strong>'+fmt(rows.filter(r=>r.kind==='risk').length)+'</strong><span>рисков</span></div><div class="kpi-chip"><strong>'+fmt(rows.filter(r=>r.significance==='high').length)+'</strong><span>высокая значимость</span></div>';
+if(companies){el('feed-rows').innerHTML=[...groups.values()].map(g=>{const r=g[0];return '<article class="company-row"><div><strong>'+esc(r.company)+'</strong><small>ИНН '+esc(r.inn||'—')+' · '+esc(r.region||'—')+'</small></div><b>'+g.length+' сигналов</b></article>'}).join('')||'<div class="empty">Сигналов по выбранным условиям нет.</div>';return}
+el('feed-rows').innerHTML=[...groups.values()].map(g=>{const r=g[0],risk=r.kind==='risk',cardId='signal-'+encodeURIComponent(r.id||signals.indexOf(r));const source=el('dataset').value==='demo'?'Демоисточник':r.url?'<a href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer">'+esc(r.source||'Открыть источник')+'</a>':esc(r.source||'Источник не указан');const primary=[['Результат обработки',g.map(x=>x.product).join('\n')],['Обоснование',g.map(x=>x.rationale).filter(Boolean).join('\n')],['Цитата из источника',r.quote]],fields=primary.filter(([,v])=>v).map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('');const template='<template id="'+cardId+'" data-company-name="'+esc(r.company)+'" data-published="'+esc(exact(r.published))+'"><dl class="signal-overview">'+fields+'</dl><dl><dt>ИНН</dt><dd>'+esc(r.inn||'—')+'</dd><dt>Источник</dt><dd>'+esc(r.source||'Источник не указан')+'</dd><dt>Причина сигнала</dt><dd>'+esc(r.rationale||'—')+'</dd></dl></template>';return '<article class="signal-row"><i class="'+(risk?'risk-dot':'trigger-dot')+'"></i><div class="signal-main"><div class="signal-line"><strong>'+esc(r.company||'Компания не указана')+'</strong><span>ИНН '+esc(r.inn||'—')+'</span></div><p>'+esc(events?r.quote:(r.rationale||r.quote||r.product))+'</p><div class="signal-meta"><span class="tag '+(risk?'risk':'trigger')+'">'+esc(risk?'Риск':r.product||'Триггер')+'</span><span>'+source+'</span><time title="'+esc(exact(r.published))+'">'+esc(relative(r.published))+'</time></div></div><div class="signal-score"><strong>'+esc(r.score??'—')+'</strong><span>балл</span></div><button class="more" type="button" aria-haspopup="dialog" data-source="'+cardId+'">Карточка</button>'+template+'</article>'}).join('')||'<div class="empty">Сигналов по выбранным условиям нет.</div>'
 }
-async function load(){
-  const id=++request
-  try{
-    const response=await fetch('/api/client/triggers?dataset='+el('dataset').value,{cache:'no-store'})
-    const data=await response.json()
-    if(id!==request)return
-    if(!response.ok)throw Error(data.error||'Ошибка загрузки')
-    signals=data
-    options('region',signals.map(r=>r.region),v=>v)
-    options('event',signals.map(r=>r.event_type),v=>types[v]||v)
-    el('status').textContent='Обновлено в '+new Date().toLocaleTimeString('ru-RU')
-    render()
-  }catch(error){if(id===request)el('status').textContent=error.message}
-}
-el('filters').oninput=render
-el('filters').onreset=()=>setTimeout(render,0)
-el('filters').onsubmit=e=>e.preventDefault()
-el('rows').onclick=e=>{const source=e.target.closest('[data-source]');if(source){e.preventDefault();const template=el(source.dataset.source);el('dialog-company').textContent=template.dataset.companyName?' · '+template.dataset.companyName:'';el('dialog-date').textContent=template.dataset.published;el('dialog-content').replaceChildren(template.content.cloneNode(true));el('dialog-content').scrollTop=0;el('signal-dialog').showModal();return}const button=e.target.closest('[data-company]');if(button){el('search').value=button.dataset.company;location.hash='overview';render()}}
-el('dataset').onchange=()=>{signals=[];el('filters').reset();options('region',[],v=>v);options('event',[],v=>v);render();el('status').textContent='Загрузка…';load()}
-window.onhashchange=render
-render()
-load()
-setInterval(()=>{if(!el('signal-dialog').open)load()},30000)
+async function load(){const id=++request;try{const response=await fetch('/api/client/triggers?dataset='+el('dataset').value,{cache:'no-store'}),data=await response.json();if(id!==request)return;if(!response.ok)throw Error(data.error||'Ошибка загрузки');signals=data;options('region',signals.map(r=>r.region),v=>v);options('event',signals.map(r=>r.event_type),v=>types[v]||v);el('status').textContent='Обновлено в '+new Date().toLocaleTimeString('ru-RU');render()}catch(error){if(id===request)el('status').textContent=error.message}}
+function table(headers,rows){return '<table><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
+async function loadStats(){el('stats-loading').hidden=false;el('stats-error').hidden=true;el('stats-content').hidden=true;try{const r=await fetch('/api/stats?dataset='+el('dataset').value+'&period='+statsPeriod,{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка загрузки');statsData=d;renderStats(d)}catch(e){el('stats-error').hidden=false}finally{el('stats-loading').hidden=true}}
+function renderStats(d){el('stats-content').hidden=false;el('stats-updated').textContent='Данные обновлены: '+exact(d.updated_at);el('summary-cards').innerHTML=d.summary.map(c=>'<article class="summary-card"><span>'+esc(c.label)+'</span><strong>'+fmt(c.value)+'</strong><small>'+ (c.ratio==null?'— доля':fmt(c.ratio)+'% от предыдущего этапа')+' · '+(c.change==null?'нет данных предыдущего периода':(c.change>0?'↑':'↓')+' '+Math.abs(c.change)+'%')+'</small></article>').join('');el('funnel').innerHTML=d.funnel.map(x=>'<div class="funnel-step"><span class="funnel-name">'+esc(x.label)+'</span><div class="funnel-bar"><i style="width:'+Math.max(2,x.retention)+'%"></i></div><b>'+fmt(x.value)+'</b><small>'+x.retention+'% сохранено · '+fmt(x.dropped)+' отвалилось</small></div>').join('');
+el('rejections').innerHTML=table(['Этап','Причина','Количество'],d.rejections.map(r=>[esc(r.stage),esc(r.reason),fmt(r.count)]));el('sources').innerHTML=table(['Источник','Собрано','Ошибки','Последний успех','Статус'],d.sources.map(r=>[esc(r.source),fmt(r.collected),fmt(r.errors)+' / '+r.error_ratio+'%',esc(r.last_success?exact(r.last_success):'—'),'<span class="status-'+esc(r.status)+'">'+(r.status==='ok'?'Ок':r.status==='warning'?'Предупреждение':'Ошибка')+'</span>']));el('event-types').innerHTML='<h3>Типы событий</h3>'+d.events.types.map(r=>'<div class="bar-row"><span>'+esc(r.name)+'</span><i><b style="width:'+Math.max(2,r.count/Math.max(...d.events.types.map(x=>x.count))*100)+'%"></b></i><strong>'+fmt(r.count)+'</strong></div>').join('');el('trigger-types').innerHTML='<h3>Типы триггеров и рисков</h3>'+d.events.triggers.map(r=>'<div class="bar-row"><span>'+esc(r.name)+'</span><i><b style="width:'+Math.max(2,r.count/Math.max(...d.events.triggers.map(x=>x.count))*100)+'%"></b></i><strong>'+fmt(r.count)+'</strong></div>').join('');el('top-companies').innerHTML=table(['Компания','ИНН','Сигналов'],d.events.top_companies.map(r=>[esc(r.company||'—'),esc(r.inn||'—'),fmt(r.n)]));el('runs').innerHTML=table(['ID','Старт','Длительность','Статус','Обработано','Ошибок','Модель'],d.runs.map(r=>['<details><summary>#'+r.id+'</summary>'+esc(r.stage_stats||'')+'</details>',esc(r.started_at?exact(r.started_at):'—'),r.duration_ms==null?'—':Math.round(r.duration_ms/1000)+' с','<span class="status-'+esc(r.status==='ok'?'ok':'error')+'">'+esc(r.status)+'</span>',fmt(r.processed),fmt(r.errors),esc(r.model||'—')]));el('quality').innerHTML='<dl class="metric-list"><dt>Вызовы LLM</dt><dd>'+fmt(d.quality.llm_calls)+'</dd><dt>Неуспешные вызовы LLM</dt><dd>'+fmt(d.quality.llm_failures)+'</dd><dt>Повторные попытки</dt><dd>'+fmt(d.quality.retry_count)+'</dd><dt>Дубликаты</dt><dd>'+fmt(d.quality.duplicates)+'</dd></dl>';el('coverage').innerHTML='<dl class="metric-list"><dt>Компаний в реестре</dt><dd>'+fmt(d.coverage.registry_companies)+'</dd><dt>Компаний с сигналами</dt><dd>'+fmt(d.coverage.companies_with_signals)+'</dd><dt>Публикаций без привязки ИНН</dt><dd>'+fmt(d.coverage.unmapped_publications)+'</dd></dl>';el('errors').innerHTML=table(['Время','Этап','Источник','Ошибка','Запуск'],d.errors.map(r=>[esc(r.occurred_at?exact(r.occurred_at):'—'),esc(r.stage),esc(r.source||'—'),esc(r.error),r.run_id?'#'+r.run_id:'—']))}
+el('filters').oninput=render;el('filters').onreset=()=>setTimeout(render,0);el('filters').onsubmit=e=>e.preventDefault();
+el('feed-rows').onclick=e=>{const source=e.target.closest('[data-source]');if(!source)return;const t=el(source.dataset.source);el('dialog-company').textContent=t.dataset.companyName?' · '+t.dataset.companyName:'';el('dialog-date').textContent=t.dataset.published;el('dialog-content').replaceChildren(t.content.cloneNode(true));el('signal-dialog').showModal()};
+el('dataset').onchange=()=>{signals=[];render();load();if(location.hash==='#stats')loadStats()};
+el('refresh').onclick=load;el('stats-refresh').onclick=loadStats;el('stats-retry').onclick=loadStats;
+el('stats-period').onclick=e=>{const b=e.target.closest('[data-period]');if(!b)return;statsPeriod=b.dataset.period;for(const x of el('stats-period').querySelectorAll('button'))x.classList.toggle('active',x===b);loadStats()};
+el('stats-json').onclick=()=>{if(!statsData)return;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(statsData,null,2)],{type:'application/json'}));a.download='psb-statistics.json';a.click();URL.revokeObjectURL(a.href)};
+el('stats-csv').onclick=()=>{if(!statsData)return;const rows=[['Метрика','Значение'],...statsData.summary.map(x=>[x.label,x.value])];const csv=rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));a.download='psb-statistics.csv';a.click();URL.revokeObjectURL(a.href)};
+window.onhashchange=render;
+setInterval(()=>{if(el('auto').checked&&!el('signal-dialog').open&&location.hash!=='#stats')load()},30000);setInterval(()=>{if(location.hash==='#stats'&&el('stats-auto').checked)loadStats()},30000);
+render();load();
 </script></body></html>

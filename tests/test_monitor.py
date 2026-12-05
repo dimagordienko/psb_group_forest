@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from engine.monitor import client_triggers, significance
+from engine.monitor import client_triggers, period_bounds, significance
 
 
 class ClientTriggersTests(unittest.TestCase):
@@ -101,6 +101,17 @@ class ClientTriggersTests(unittest.TestCase):
             path.write_text("inn;company\n7700000016;ООО Север\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "отсутствуют поля"):
                 client_triggers(path)
+
+    def test_stats_period_supports_quick_ranges_and_explicit_dates(self):
+        start, end = period_bounds({"period": ["7d"]})
+        self.assertLess(start, end)
+        self.assertAlmostEqual((end - start).total_seconds(), 7 * 86400, delta=2)
+        start, end = period_bounds({
+            "from": ["2026-12-01T00:00:00Z"],
+            "to": ["2026-12-02T00:00:00Z"],
+        })
+        self.assertEqual(start.isoformat(), "2026-12-01T00:00:00+00:00")
+        self.assertEqual(end.isoformat(), "2026-12-02T00:00:00+00:00")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 import argparse
 import json
 import logging
+import os
 import time
 from contextlib import closing
 from datetime import datetime, timezone
@@ -59,6 +60,13 @@ def cycle(db, folder, registry, cfg, items=(), stage="all", now=None):
     now = now or datetime.now(timezone.utc)
     policy = read(ROOT / "config/rules.yaml")
     trace = Trace(db, folder, cfg, registry, stage)
+    run_row = db.execute(
+        """INSERT INTO pipeline_runs(stage,status,rules_version,model)
+           VALUES(%s,'running',%s,%s) RETURNING id""",
+        (stage, "rules.yaml", os.getenv("LLM_MODEL") or "local"),
+    ).fetchone()
+    run_id = run_row["id"]
+    start_ms = time.time()
     errors = 0
     if stage in ("all", "collect"):
         with trace.step("collect"):
@@ -76,6 +84,12 @@ def cycle(db, folder, registry, cfg, items=(), stage="all", now=None):
                     logger.exception("Ошибка ленты %s", feed.get("name"))
                     trace.data["issues"].append(f"Ошибка источника {feed.get('name')}")
                     errors += 1
+                    db.execute(
+                        """INSERT INTO pipeline_errors(run_id,stage,source,error)
+                           VALUES(%s,'collect',%s,%s)""",
+                        (run_id, feed.get("name") or feed.get("url") or "source",
+                         "Ошибка сбора источника"),
+                    )
     if stage in ("all", "filter"):
         with trace.step("filter"), db.transaction():
             filter.run(db, policy)
@@ -114,6 +128,43 @@ def cycle(db, folder, registry, cfg, items=(), stage="all", now=None):
             )
         )
         logger.info("%s %s", table, counts)
+    counts_row = db.execute(
+        """SELECT
+             (SELECT count(*) FROM news) AS collected,
+             (SELECT count(*) FROM news WHERE status IN ('accepted','parsed','parse_failed')) AS filtered,
+             (SELECT count(*) FROM events) AS events,
+             (SELECT count(*) FROM events WHERE inn IS NOT NULL) AS mapped,
+             (SELECT count(*) FROM events WHERE status='validated') AS validated,
+             (SELECT count(*) FROM triggers WHERE active=1) AS triggers,
+             (SELECT count(*) FROM triggers WHERE active=1 AND kind='risk') AS risk_signals,
+             (SELECT count(*) FROM triggers WHERE notified_at IS NOT NULL) AS notified"""
+    ).fetchone()
+    stage_stats = {
+        step["name"]: round(max(0, step.get("end", time.time()) - step["start"]) * 1000)
+        for step in trace.data["steps"]
+    }
+    db.execute(
+        """UPDATE pipeline_runs SET status=%s,ended_at=CURRENT_TIMESTAMP,
+           duration_ms=%s,processed=%s,errors=%s,collected=%s,filtered=%s,
+           events=%s,mapped=%s,validated=%s,triggers=%s,risk_signals=%s,
+           notified=%s,stage_stats=%s WHERE id=%s""",
+        (
+            "partial" if errors else "ok",
+            int((time.time() - start_ms) * 1000),
+            counts_row["collected"],
+            errors,
+            counts_row["collected"],
+            counts_row["filtered"],
+            counts_row["events"],
+            counts_row["mapped"],
+            counts_row["validated"],
+            counts_row["triggers"],
+            counts_row["risk_signals"],
+            counts_row["notified"],
+            json.dumps(stage_stats, ensure_ascii=False),
+            run_id,
+        ),
+    )
     return errors
 
 

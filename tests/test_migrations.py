@@ -58,7 +58,7 @@ class MigrationTests(unittest.TestCase):
         )
         self.assertEqual(
             self.db.execute("SELECT version_num FROM alembic_version").fetchone(),
-            ("0004",),
+            ("0005",),
         )
         self.assertEqual(
             self.db.execute("SELECT url,title FROM publication_revisions").fetchall(),
