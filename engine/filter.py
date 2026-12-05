@@ -1,8 +1,12 @@
 import re
+
+
 def is_negated(text, position):
-    before = text[max(0, position - 120):position]
+    before = text[max(0, position - 120) : position]
     current_part = re.split(r"[.!?;:\n]", before)[-1]
     return bool(re.search(r"\bне\b", current_part))
+
+
 def run(db, rules):
     rows = db.execute(
         "SELECT * FROM news WHERE status='new' FOR UPDATE SKIP LOCKED"
@@ -29,9 +33,7 @@ def run(db, rules):
 
             pattern = rule.get("pattern")
             all_pattern_hits = (
-                list(re.finditer(pattern, text, re.IGNORECASE))
-                if pattern
-                else []
+                list(re.finditer(pattern, text, re.IGNORECASE)) if pattern else []
             )
             pattern_hits = [
                 found
@@ -50,13 +52,9 @@ def run(db, rules):
 
                 matches.append(f"{rule_name} ({'; '.join(reasons)})")
 
-
             elif all_pattern_hits:
-
                 matches.append(
-
                     f"{rule_name} (фраза найдена, есть отрицание; передано на проверку)"
-
                 )
 
             elif keyword_hits:
@@ -73,7 +71,9 @@ def run(db, rules):
             "UPDATE news SET status=%s,keywords=%s WHERE id=%s",
             (
                 "accepted" if matches else "parsed",
-                "; ".join(matches or diagnostics),
+                "; ".join(matches)
+                if matches
+                else "Отсеяно · " + "; ".join(diagnostics),
                 row["id"],
             ),
         )

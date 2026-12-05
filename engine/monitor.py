@@ -38,7 +38,10 @@ class Trace:
             "state": "running",
         }
         self.targets = {
-            "collect": ", ".join(public_url(f["url"]) for f in cfg["feeds"])
+            "collect": ", ".join(
+                public_url(f["url"]) if f.get("url") else f.get("directory", f["name"])
+                for f in cfg["feeds"]
+            )
             or "JSON / demo",
             "filter": "news → config/rules.yaml",
             "parse": public_url(os.getenv("LLM_URL", "")) or "Локальные шаблоны",
@@ -102,18 +105,36 @@ class Trace:
 
     def observe(self, name, step):
         db = self.db
+        if name == "collect":
+            # Revised publications keep their old IDs when returned to the queue.
+            revised = {
+                r["id"]
+                for r in db.execute(
+                    "SELECT id FROM news WHERE status='new' AND id<=%s", (self.last,)
+                )
+            }
+            self.queued.extend(revised.difference(self.queued))
+            self.retry.difference_update(revised)
         rows = db.execute(
             """SELECT id,title,url,source,status,keywords FROM news
             WHERE id>%s OR id=ANY(%s) ORDER BY id""",
             (self.last, self.queued),
         ).fetchall()
-        news = {r["id"]: dict(r, url=public_url(r["url"]), events=[]) for r in rows}
+        news = {}
+        for row in rows:
+            keywords = row["keywords"] or ""
+            passed = bool(keywords) and not keywords.startswith("Отсеяно · ")
+            news[row["id"]] = dict(
+                row, url=public_url(row["url"]), passed=passed, events=[]
+            )
         for event in db.execute(
             """SELECT e.news_id,e.event_type,e.quote,e.inn,e.map_status,e.reason,e.is_valid,
             ARRAY(SELECT t.product || ' · ' || t.inn FROM triggers t WHERE t.event_id=e.id AND t.active=1) AS products
             FROM events e WHERE e.news_id=ANY(%s) ORDER BY e.id""",
             (list(news),),
         ):
+            if (event["reason"] or "").startswith("{"):
+                event["reason"] = json.loads(event["reason"])["reason_text"]
             news[event["news_id"]]["events"].append(event)
         self.data["news"] = list(news.values())
         if name == "collect":
@@ -126,7 +147,7 @@ class Trace:
         elif name == "filter":
             batch = [r for r in rows if r["id"] not in self.retry]
             step["result"] = (
-                f"Прошли: {sum(bool(r['keywords']) for r in batch)} · Отсеяны: {sum(r['keywords'] == '' for r in batch)}"
+                f"Прошли: {sum(news[r['id']]['passed'] for r in batch)} · Отсеяны: {sum(not news[r['id']]['passed'] for r in batch)}"
             )
         elif name == "parse":
             step["result"] = (

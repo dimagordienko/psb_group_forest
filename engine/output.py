@@ -2,6 +2,8 @@ import csv
 import json
 import os
 
+from .scoring import rank_companies
+
 
 def export(db, path, query):
     cursor = db.execute(query)
@@ -22,7 +24,7 @@ def export(db, path, query):
     os.replace(tmp, path)
 
 
-def run(db, folder):
+def run(db, folder, now=None):
     sent = 0
     export(
         db,
@@ -43,4 +45,11 @@ def run(db, folder):
                 (row["id"],),
             )
     export(db, folder / "stream.csv", "SELECT * FROM stream ORDER BY id DESC")
+    events = db.execute("""SELECT e.*, n.case_ref, n.url, n.published
+                           FROM events e JOIN news n ON n.id=e.news_id
+                           WHERE e.status='validated'""").fetchall()
+    ranking = rank_companies(events, top_n=10, now=now)
+    temp = folder / "ranking.tmp"
+    temp.write_text(json.dumps(ranking, ensure_ascii=False, indent=2), encoding="utf8")
+    temp.replace(folder / "ranking.json")
     return sent

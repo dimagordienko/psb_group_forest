@@ -22,13 +22,9 @@ from . import (
     validator,
 )
 from .contracts import Settings
-<<<<<<< HEAD
-from .database import schema_for, upgrade
-from .monitor import Trace
-=======
 from .database import DatabaseConfigurationError, database_url, schema_for, upgrade
 from .local_postgres import prepare_local_database
->>>>>>> origin/collector-sources
+from .monitor import Trace
 
 logger = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,9 +47,7 @@ def connect(folder, migrate=True):
     schema = schema_for(folder)
     if migrate:
         upgrade(folder)
-    db = psycopg.connect(
-        database_url(), autocommit=True, row_factory=dict_row
-    )
+    db = psycopg.connect(database_url(), autocommit=True, row_factory=dict_row)
     with db.transaction():
         db.execute(f"SET search_path TO {schema}")
 
@@ -67,33 +61,21 @@ def cycle(db, folder, registry, cfg, items=(), stage="all", now=None):
     trace = Trace(db, folder, cfg, registry, stage)
     errors = 0
     if stage in ("all", "collect"):
-<<<<<<< HEAD
         with trace.step("collect"):
             with db.transaction():
                 for item in items:
                     collector.save(db, item)
             for feed in cfg["feeds"]:
                 try:
-                    with db.transaction():
-                        stats = collector.feed(db, feed)
-                    trace.data["feeds"].append(stats)
+                    stats = collector.feed(db, feed)
+                    if stats:
+                        trace.data["feeds"].append(stats)
                 except Exception:
+                    if db.closed:
+                        raise
                     logger.exception("Ошибка ленты %s", feed.get("name"))
                     trace.data["issues"].append(f"Ошибка источника {feed.get('name')}")
                     errors += 1
-=======
-        with db.transaction():
-            for item in items:
-                collector.save(db, item)
-        for feed in cfg["feeds"]:
-            try:
-                collector.feed(db, feed)
-            except Exception:
-                if db.closed:
-                    raise
-                logger.exception("Ошибка источника %s", feed.get("name"))
-                errors += 1
->>>>>>> origin/collector-sources
     if stage in ("all", "filter"):
         with trace.step("filter"), db.transaction():
             filter.run(db, policy)
@@ -102,7 +84,9 @@ def cycle(db, folder, registry, cfg, items=(), stage="all", now=None):
             failed = parser.run(db, policy, progress=trace.progress)
             errors += failed
             if failed:
-                trace.data["issues"].append(f"Ошибок разбора: {failed}. Новости остались в очереди.")
+                trace.data["issues"].append(
+                    f"Ошибок разбора: {failed}. Новости остались в очереди."
+                )
     jobs = {
         "map": lambda: mapper.run(db, registry),
         "validate": lambda: validator.run(db, cfg, now),
@@ -115,7 +99,7 @@ def cycle(db, folder, registry, cfg, items=(), stage="all", now=None):
                     job()
     if stage in ("all", "notify"):
         with trace.step("notify"):
-            trace.sent = output.run(db, folder)
+            trace.sent = output.run(db, folder, now)
     trace.data.update(state="warning" if errors else "ok", end=time.time())
     trace.save()
     for table, field in [
@@ -151,19 +135,14 @@ def main():
     registry = args.registry or ROOT / "data" / (
         "demo.csv" if sample else "registry.csv"
     )
-<<<<<<< HEAD
     interval = 300
     updater = None
     next_registry_check = float("-inf")
-    upgrade(folder)
-=======
-    interval = 600
     try:
         prepare_local_database()
         upgrade(folder)
     except DatabaseConfigurationError as exc:
         cli.exit(1, f"{exc}\n")
->>>>>>> origin/collector-sources
     while True:
         start = time.monotonic()
         try:

@@ -40,12 +40,16 @@ class Pipeline(unittest.TestCase):
 
     def test_monitor_snapshot(self):
         self.tick(self.items)
+        ranking = json.loads((self.folder / "ranking.json").read_text(encoding="utf8"))
+        self.assertEqual(len(ranking), 2)
+        self.assertGreaterEqual(ranking[0]["score"], ranking[1]["score"])
+        self.assertEqual(sum(row["event_count"] for row in ranking), 5)
         path = next((self.folder / "monitor").glob("*.json"))
         run = json.loads(path.read_text(encoding="utf8"))
         self.assertEqual(run["state"], "ok")
         self.assertEqual(len(run["steps"]), 7)
         self.assertEqual(len(run["news"]), 11)
-        self.assertEqual(sum(bool(n["keywords"]) for n in run["news"]), 10)
+        self.assertEqual(sum(n["passed"] for n in run["news"]), 10)
         self.assertEqual(
             sum(len(e["products"]) for n in run["news"] for e in n["events"]), 8
         )
@@ -74,7 +78,12 @@ class Pipeline(unittest.TestCase):
             8,
         )
         self.assertEqual(
-            {r[0] for r in self.rows("select reason from events where is_valid=0")},
+            {
+                json.loads(r[0])["reason_code"]
+                for r in self.rows(
+                    "select reason from events where status in ('rejected','needs_manual_review')"
+                )
+            },
             {"ambiguous", "not_found", "inactive", "uncertain", "invalid_date"},
         )
 
@@ -97,7 +106,8 @@ class Pipeline(unittest.TestCase):
     def test_trust_and_block(self):
         self.cfg["trusted_sources"] = []
         self.tick(self.items[:1])
-        self.assertEqual(self.rows("select reason from events"), [("unconfirmed",)])
+        reason = json.loads(self.rows("select reason from events")[0][0])
+        self.assertEqual(reason["reason_code"], "unconfirmed")
         self.cfg["confirmed_urls"] = [self.items[0]["url"]]
         self.tick()
         self.assertTrue(self.rows("select * from companies"))
@@ -112,8 +122,34 @@ class Pipeline(unittest.TestCase):
         self.tick([b])
         self.assertFalse(self.rows("select * from stream"))
         self.assertEqual(
-            self.rows("select distinct reason from events"), [("conflicting_reports",)]
+            {
+                json.loads(r[0])["reason_code"]
+                for r in self.rows("select distinct reason from events")
+            },
+            {"conflicting_amounts"},
         )
+
+    def test_result_cancellation_withdraws_signals(self):
+        original = dict(self.items[0], case_ref="lot-cancel")
+        self.tick([original])
+        self.assertTrue(self.rows("select * from stream"))
+
+        cancellation = dict(
+            original,
+            url="https://example.invalid/cancelled",
+            title="ООО «Север» выиграло тендер, но результат отменён.",
+        )
+        self.tick([cancellation])
+
+        self.assertFalse(self.rows("select * from stream"))
+        self.assertEqual(
+            {
+                json.loads(r[0])["reason_code"]
+                for r in self.rows("select reason from events")
+            },
+            {"result_cancelled"},
+        )
+        self.assertFalse(self.rows("select * from triggers where active=1"))
 
     def test_registry_retry(self):
         self.registry = ROOT / "data/registry.csv"
@@ -133,6 +169,9 @@ class Pipeline(unittest.TestCase):
 
     def test_duplicate_sources(self):
         self.tick([self.items[0], dict(self.items[0], url="copy")])
+        self.assertEqual(
+            self.rows("select count(*) from events where status='validated'"), [(1,)]
+        )
         self.assertEqual(self.rows("select count(*) from stream"), [(2,)])
 
     def test_money(self):
