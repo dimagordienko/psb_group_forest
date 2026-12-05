@@ -16,9 +16,15 @@
 <label>Регион<select id="region"><option value="">Все регионы</option></select></label>
 <label>Тип события<select id="event"><option value="">Все типы</option></select></label>
 <label>Значимость<select id="level"><option value="">Все уровни</option><option value="high">Высокая</option><option value="medium">Средняя</option><option value="low">Низкая</option><option value="unknown">Не рассчитана</option></select></label>
-</div><div class="tools"><input aria-label="Поиск" id="search" type="search" placeholder="Поиск по компании, ИНН или событию"><select id="sort" aria-label="Сортировка"><option value="score">Сначала значимые и новые</option><option value="date">Сначала новые</option><option value="name">По названию компании</option></select><button type="reset">Сбросить</button></div></form>
+</div><div class="tools"><input aria-label="Поиск" id="search" type="search" placeholder="Поиск по компании, ИНН или событию"><select id="sort" aria-label="Сортировка"><option value="score">По значимости</option><option value="date">По дате</option><option value="name">По названию компании</option></select><select id="direction" aria-label="Порядок сортировки"><option value="desc">По убыванию</option><option value="asc">По возрастанию</option></select><button type="reset">Сбросить</button></div></form>
 <section class="panel"><div class="section-title"><h2 id="heading"></h2><span id="count"></span></div><div class="scroll"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div></section>
 <p id="status" role="status"></p></main>
+<dialog id="signal-dialog" class="signal-dialog" aria-labelledby="dialog-title">
+  <header><div class="signal-heading"><h2 id="dialog-title">Карточка сигнала<span id="dialog-company"></span></h2><span id="dialog-date"></span></div>
+    <form method="dialog"><button aria-label="Закрыть карточку" autofocus>×</button></form>
+  </header>
+  <div id="dialog-content"></div>
+</dialog>
 <script>
 const el=id=>document.getElementById(id)
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
@@ -47,9 +53,11 @@ function render(){
     &&(!el('region').value||r.region===el('region').value)
     &&[r.company,r.inn,r.quote,r.product,r.rationale,r.region,r.origin,r.source,types[r.event_type]||r.event_type].join(' ').toLowerCase().includes(query))
   rows.sort((a,b)=>{
-    const byDate=(Date.parse(b.published)||0)-(Date.parse(a.published)||0)
-    if(el('sort').value==='name')return a.company.localeCompare(b.company,'ru')||byDate
-    return el('sort').value==='date'?byDate:(b.score??-1)-(a.score??-1)||byDate
+    const direction=el('direction').value==='asc'?1:-1
+    const byDate=(Date.parse(a.published)||0)-(Date.parse(b.published)||0)
+    if(el('sort').value==='name')return direction*a.company.localeCompare(b.company,'ru')||-byDate
+    if(el('sort').value==='date')return direction*byDate
+    return direction*((a.score??-1)-(b.score??-1))||-byDate
   })
   const companies=view==='companies', events=view==='events'
   const headers=companies?['Компания','Регион','Сигналы','Высокая значимость']:events?['Событие','Компания','Публикация','Предложения и риски']:['Компания','Событие','Предложение / риск','Обоснование']
@@ -62,14 +70,35 @@ function render(){
     groups.get(key).push(r)
   }
   el('count').textContent=(events?'Событий ':companies?'Компаний ':'Предложений и рисков ')+groups.size
-  el('rows').innerHTML=[...groups.values()].map(group=>{
+  el('rows').innerHTML=[...groups.values()].map((group,index)=>{
     const r=group[0],date=new Date(r.published), name=esc(r.company),region=esc(r.region||'—')
     const company='<b class="company-name">'+name+'</b><small>'+region+' · ИНН '+esc(r.inn)+'</small>'
     const origin='<small>'+esc([...new Set(group.map(x=>x.origin))].join(' · '))+'</small>'
     const event=origin+'<span class="tag '+esc(r.significance)+'">'+esc(levels[r.significance])+'</span><small>'+(Number.isNaN(+date)?'':date.toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'}))+'</small><span class="tag">'+esc(types[r.event_type]||r.event_type)+'</span>'
-    const source=r.url&&el('dataset').value!=='demo'?'<a target="_blank" rel="noopener noreferrer" href="'+esc(r.url)+'">'+esc(r.source||'Источник')+'</a>':(el('dataset').value==='demo'?'Демонстрационная публикация':esc(r.source||'Источник не указан'))
-    const evidence='<p>'+esc(r.quote)+'</p>'+source
-    const cells=companies?['<button type="button" class="company company-name" data-company="'+esc(r.inn||r.company)+'">'+name+'</button>',region,new Set(group.map(x=>x.event_key)).size,new Set(group.filter(item=>item.significance==='high').map(x=>x.event_key)).size]:events?[event,company,evidence,group.map(item=>productName(item.product)+'<small>'+esc(item.rationale)+'</small>').join('<br>')]:[company,event,productName(r.product)+'<small class="signal-kind">'+(r.kind==='risk'?'Риск':'Предложение')+'</small>','<p class="rationale">'+esc(r.rationale)+'</p><details><summary>Публикация</summary>'+evidence+'</details>']
+    const cardId='signal-'+index
+    const demo=el('dataset').value==='demo'
+    const source=demo?'<a href="#'+cardId+'" data-source="'+cardId+'">Демоисточник</a>':
+      r.url?'<a href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer">'+esc(r.source||'Открыть источник')+'</a>':esc(r.source||'Источник не указан')
+    const published=r.published&&!Number.isNaN(+date)?date.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'Europe/Moscow'}):''
+    const primaryFields=[
+      ['Результат обработки',group.map(item=>item.product).join('\n')],
+      ['Обоснование',[...new Set(group.map(item=>item.rationale).filter(Boolean))].join('\n')],
+      ['Цитата из источника',r.quote]
+    ]
+    const secondaryFields=[
+      ['Ключевые слова',r.keywords],['Номер дела или закупки',r.case_ref],
+      ['Основание оценки',r.basis],['Баллы значимости',r.score],
+      ['Вес события',r.weight],['Приоритет',r.priority],
+      ['Код деятельности (ОКВЭД)',r.okved],['Тип события',types[r.event_type]||r.event_type],
+      ['Регион',r.region],['ИНН',r.inn]
+    ]
+    const fieldRows=fields=>fields.filter(([,v])=>v!=null&&v!=='').map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')
+    const secondary=fieldRows(secondaryFields)
+    const details=secondary?'<details><summary>Подробнее</summary><dl>'+secondary+'</dl></details>':''
+    const card='<button class="more" type="button" aria-haspopup="dialog" data-source="'+cardId+'">Открыть<br>карточку</button>'+
+      '<template id="'+cardId+'" data-company-name="'+name+'" data-published="'+esc(published)+'"><dl class="signal-overview">'+fieldRows(primaryFields)+'</dl>'+details+'</template>'
+    const evidence='<p class="rationale">'+esc(events?r.quote:r.rationale)+'</p><small>Источник: '+source+'</small>'+card
+    const cells=companies?['<button type="button" class="company company-name" data-company="'+esc(r.inn||r.company)+'">'+name+'</button>',region,new Set(group.map(x=>x.event_key)).size,new Set(group.filter(item=>item.significance==='high').map(x=>x.event_key)).size]:events?[event,company,evidence,group.map(item=>productName(item.product)+'<small>'+esc(item.rationale)+'</small>').join('<br>')]:[company,event,productName(r.product)+'<small class="signal-kind">'+(r.kind==='risk'?'Риск':'Предложение')+'</small>',evidence]
     return '<tr>'+cells.map(cell=>'<td>'+cell+'</td>').join('')+'</tr>'
   }).join('')||'<tr><td colspan="4" class="empty">Нет записей в этом срезе. Проверьте фильтры или выберите «Все реальные данные» для просмотра архива.</td></tr>'
 }
@@ -90,11 +119,11 @@ async function load(){
 el('filters').oninput=render
 el('filters').onreset=()=>setTimeout(render,0)
 el('filters').onsubmit=e=>e.preventDefault()
-el('rows').onclick=e=>{const button=e.target.closest('[data-company]');if(button){el('search').value=button.dataset.company;location.hash='overview';render()}}
+el('rows').onclick=e=>{const source=e.target.closest('[data-source]');if(source){e.preventDefault();const template=el(source.dataset.source);el('dialog-company').textContent=template.dataset.companyName?' · '+template.dataset.companyName:'';el('dialog-date').textContent=template.dataset.published;el('dialog-content').replaceChildren(template.content.cloneNode(true));el('dialog-content').scrollTop=0;el('signal-dialog').showModal();return}const button=e.target.closest('[data-company]');if(button){el('search').value=button.dataset.company;location.hash='overview';render()}}
 el('dataset').onchange=()=>{signals=[];el('filters').reset();options('region',[],v=>v);options('event',[],v=>v);render();el('status').textContent='Загрузка…';load()}
 el('search').value=new URLSearchParams(location.search).get('inn')||''
 window.onhashchange=render
 render()
 load()
-setInterval(load,30000)
+setInterval(()=>{if(!el('signal-dialog').open)load()},30000)
 </script><script src="/client-notices.js"></script></body></html>
