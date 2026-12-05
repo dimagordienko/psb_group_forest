@@ -25,6 +25,9 @@ event_type, subject, object, quote, claimed_inn, sector, warning.
 Извлеки каждое отдельное значимое событие. Для subject скопируй название участника
 из цитаты без изменения падежа. Для победы это победитель, для взыскания — должник,
 для расширения — компания, открывшая объект. Не подставляй заказчика вместо поставщика.
+Если указано только торговое название, скопируй бренд в subject даже без ООО или АО.
+Не угадывай юрлицо или ИНН бренда. Если юрлицо явно названо оператором бренда,
+по возможности включи эту связь в дословную цитату. Не путай франчайзи с владельцем.
 Для отраслевого события заполни sector только при явно указанном ОКВЭД.
 Значение claimed_inn укажи только если в цитате явно указан ИНН этого участника.
 В quote скопируй дословный фрагмент, где одновременно видны событие и участник.
@@ -140,6 +143,16 @@ def grounded_fact(fact, chunk, rules):
         or not re.fullmatch(r"[0-9]{10}|[0-9]{12}", fact.claimed_inn)
     ):
         event.update(claimed_inn="", warning=event["warning"] or "ambiguous_context")
+    if fact.event_type in ("tender", "contract"):
+        from .mentions import actor
+
+        hit = re.search(rules[fact.event_type]["pattern"], quote, re.IGNORECASE)
+        if hit:
+            named, number = actor(fact.event_type, quote, hit)
+            if named and comparable(named) != comparable(event["subject"]):
+                event.update(subject=named, claimed_inn=number, warning="check_role")
+            elif named and event["claimed_inn"] and number != event["claimed_inn"]:
+                event.update(claimed_inn="", warning="ambiguous_context")
     if fact.event_type != "industry":
         event["sector"] = ""
     elif not re.fullmatch(r"[0-9]{2}(?:\.[0-9]{1,2})*", fact.sector) or not re.search(

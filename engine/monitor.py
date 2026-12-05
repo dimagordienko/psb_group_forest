@@ -1,6 +1,7 @@
 """Read-only local dashboard and per-cycle snapshots."""
 
 import csv
+import hashlib
 import json
 import logging
 import os
@@ -11,6 +12,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+import psycopg
+
+from . import client_history as history_store
 from .scoring import explain_score
 
 ROOT = Path(__file__).resolve().parents[1] / "runtime"
@@ -34,10 +38,11 @@ def public_url(url):
     return ""
 
 
-def stream_path(dataset):
+def stream_path(dataset, root=None):
+    root = root or ROOT
     candidates = [
-        ROOT / dataset / "stream.csv",
-        ROOT / "docker" / dataset / "stream.csv",
+        root / dataset / "stream.csv",
+        root / "docker" / dataset / "stream.csv",
     ]
     available = [path for path in candidates if path.is_file()]
     if not available:
@@ -78,32 +83,133 @@ def client_triggers(path):
             )
         result = []
         for row in reader:
-            score_details = explain_score(
-                {
-                    "status": "validated",
-                    "event_type": row["event_type"],
-                    "quote": row["quote"],
-                }
-            )
-            score = score_details["score"] if score_details else None
-            result.append(
-                {
-                    "inn": row["inn"],
-                    "company": row["company"],
-                    "region": row["region"] or "",
-                    "event_type": row["event_type"],
-                    "kind": row["kind"],
-                    "product": row["product"],
-                    "rationale": row["rationale"] or "",
-                    "quote": row["quote"],
-                    "source": row["source"],
-                    "url": public_url(row["url"]),
-                    "published": row["published"] or "",
-                    "score": score,
-                    "significance": significance(score),
-                }
-            )
+            result.append(client_row(row))
         return result
+
+
+def client_row(row):
+    score_details = explain_score(
+        {"status": "validated", "event_type": row["event_type"], "quote": row["quote"]}
+    )
+    score = score_details["score"] if score_details else None
+    url = public_url(row["url"])
+    # A contract has one official number even when replay dates and wording differ.
+    contract = url.startswith(
+        "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber="
+    )
+    identity = (
+        [row["inn"], row["event_type"], url]
+        if contract
+        else [row["inn"], row["event_type"], row["url"], row["published"], row["quote"]]
+    )
+    return {
+        **{
+            k: row[k] or ""
+            for k in (
+                "inn",
+                "company",
+                "region",
+                "event_type",
+                "kind",
+                "product",
+                "rationale",
+                "quote",
+                "source",
+                "published",
+            )
+        },
+        "url": url,
+        "score": score,
+        "significance": significance(score),
+        "event_key": hashlib.sha256(json.dumps(identity).encode()).hexdigest(),
+    }
+
+
+def client_history(root, dataset):
+    if dataset == "demo":
+        return [
+            dict(r, origin="Демо") for r in client_triggers(stream_path("demo", root))
+        ]
+    result = {}
+
+    def include(row, label):
+        name = row["source"].casefold()
+        if name.startswith(("demo", "chat:демо")) or name.endswith("-test"):
+            return
+        key = (row["event_key"], row["kind"], row["product"])
+        result.setdefault(key, dict(row, origin=label))
+
+    if dataset in ("all", "live"):
+        try:
+            current = stream_path("live", root)
+        except FileNotFoundError:
+            current = None
+        if current:
+            for row in client_triggers(current):
+                include(row, "Рабочий поток")
+    if dataset in ("all", "archive"):
+        for base in (root, root / "docker"):
+            log = base / "live/notifications.jsonl"
+            if log.exists():
+                with log.open(encoding="utf8") as lines:
+                    for line in lines:
+                        try:
+                            include(
+                                client_row(json.loads(line)),
+                                "История уведомлений · актуальность требует проверки",
+                            )
+                        except (ValueError, KeyError, TypeError):
+                            logging.getLogger(__name__).warning(
+                                "Skipped incomplete notification in %s", log
+                            )
+            for path in sorted(base.glob("*/stream.csv"), reverse=True):
+                folder = path.parent.name
+                if folder.startswith(("eis-month-", "eis-week-")):
+                    label = "Архив ЕИС"
+                elif folder.startswith("rbc-history-"):
+                    label = "Архив РБК"
+                elif folder == "tender-public-replay":
+                    label = "Архив тендеров"
+                else:
+                    continue
+                for row in client_triggers(path):
+                    include(row, label)
+    return list(result.values())
+
+
+def prospect_history(root):
+    live = json.loads(demand_snapshot(root))
+    snapshots = []
+    if live.get("regional"):
+        snapshots.append(("Рабочий поток", live))
+    paths = sorted((root / "demand-history").glob("*/report.json"), reverse=True)
+    if (root / "demand-history.json").exists():
+        paths.append(root / "demand-history.json")
+    for path in paths:
+        data = json.loads(path.read_bytes())
+        snapshots.append(("Архив · " + data["regional"]["as_of"], data))
+    unique = {}
+    for label, data in snapshots:
+        for card in data["regional"]["opportunities"]:
+            if card["status"] != "hypothesis":
+                continue
+            proof = card["proof"]
+            key = (
+                card["inn"],
+                card["region"],
+                proof["sector"],
+                tuple(sorted(proof.get("channels", []))),
+                tuple(sorted(q["url"] for q in proof.get("evidence", []))),
+            )
+            unique.setdefault(key, dict(card, origin=label))
+    return {
+        "regional": {"opportunities": list(unique.values())},
+        "at": live.get("at"),
+        "has_live": bool(live.get("regional")),
+        "archives": sorted(
+            {label for label, _ in snapshots if label.startswith("Архив")}
+        ),
+    }
 
 
 class Trace:
@@ -212,13 +318,16 @@ class Trace:
                 row, url=public_url(row["url"]), passed=passed, events=[]
             )
         for event in db.execute(
-            """SELECT e.news_id,e.event_type,e.quote,e.object,e.subject,e.warning,e.inn,e.map_status,e.reason,e.is_valid,
+            """SELECT e.news_id,e.event_type,e.quote,e.object,e.subject,e.warning,e.inn,e.map_status,e.matches,e.reason,e.is_valid,
             ARRAY(SELECT t.product || ' · ' || t.inn FROM triggers t WHERE t.event_id=e.id AND t.active=1) AS products
             FROM events e WHERE e.news_id=ANY(%s) ORDER BY e.id""",
             (list(news),),
         ):
             if (event["reason"] or "").startswith("{"):
                 event["reason"] = json.loads(event["reason"])["reason_text"]
+            matches=json.loads(event.pop("matches",None) or "[]")
+            event["companies"]=[{k:c.get(k,"") for k in ("name","inn","method","link_quote","region")} for c in matches[:10]]
+            event["candidate_count"]=len(matches)
             news[event["news_id"]]["events"].append(event)
         self.data["news"] = list(news.values())
         if name == "collect":
@@ -287,9 +396,7 @@ def demand_snapshot(root):
     regional = data.get("regional")
     if not regional:
         return raw
-    current = {
-        (s["region"], s["sector"]): s for s in regional["signals"] if s["ready"]
-    }
+    current = {(s["region"], s["sector"]): s for s in regional["signals"] if s["ready"]}
     cards = []
     for card in json.loads(export.read_bytes()):
         proof = card.get("proof", {})
@@ -318,7 +425,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
         mime = "application/json"
-        if path == "/admin" or (path == "/" and any(k in parse_qs(urlsplit(self.path).query) for k in ("view","run"))):
+        if path == "/admin" or (
+            path == "/"
+            and any(k in parse_qs(urlsplit(self.path).query) for k in ("view", "run"))
+        ):
             body = Path(__file__).with_name("monitor.html").read_bytes()
             mime = "text/html"
         elif path == "/cabinet.css":
@@ -332,18 +442,51 @@ class Handler(BaseHTTPRequestHandler):
             mime = "text/html"
         elif path == "/api/client/triggers":
             dataset = parse_qs(urlsplit(self.path).query).get("dataset", ["live"])[0]
-            if dataset not in ("demo", "live"):
+            if dataset not in ("demo", "live", "all", "archive"):
                 self.send_json(400, {"error": "Неизвестный набор данных"})
                 return
             try:
-                self.send_json(200, client_triggers(stream_path(dataset)))
+                if dataset == "demo":
+                    data = client_history(ROOT, dataset)
+                else:
+                    with history_store.connection(ROOT) as db:
+                        data = history_store.feed(db, dataset)
+                self.send_json(200, data)
             except FileNotFoundError:
                 self.send_json(503, {"error": "Пока нет данных активных триггеров"})
-            except ValueError:
+            except (ValueError, psycopg.Error):
                 logging.getLogger(__name__).exception(
                     "Client stream export has an incompatible format"
                 )
                 self.send_json(503, {"error": "Не удалось прочитать данные триггеров"})
+            return
+        elif path == "/client-notices.js":
+            body = Path(__file__).with_name("client-notices.js").read_bytes()
+            mime = "application/javascript"
+        elif path in ("/api/client/prospects", "/api/client/notifications"):
+            try:
+                with history_store.connection(ROOT) as db:
+                    if path.endswith("/notifications"):
+                        raw = parse_qs(urlsplit(self.path).query).get("after", [None])[
+                            0
+                        ]
+                        after = int(raw) if raw is not None else None
+                        if after is not None and not 0 <= after < 2**63:
+                            raise ValueError
+                        data = history_store.notices(db, after)
+                    else:
+                        data = history_store.candidates(db)
+                        live = ROOT / "early.json"
+                        data["at"] = (
+                            json.loads(live.read_bytes()).get("at")
+                            if live.exists()
+                            else None
+                        )
+                self.send_json(200, data)
+            except ValueError:
+                self.send_json(400, {"error": "Некорректный запрос"})
+            except psycopg.Error:
+                self.send_json(503, {"error": "История временно недоступна"})
             return
         elif path == "/early":
             body = Path(__file__).with_name("early.html").read_bytes()
@@ -365,10 +508,13 @@ class Handler(BaseHTTPRequestHandler):
             body = file.read_bytes()
             coverage = file.parents[1] / "coverage.json"
             if file.parents[1].name.startswith("eis-month-") and coverage.exists():
-                body = json.dumps({
-                    **json.loads(body),
-                    "coverage": json.loads(coverage.read_text(encoding="utf8")),
-                },ensure_ascii=False).encode()
+                body = json.dumps(
+                    {
+                        **json.loads(body),
+                        "coverage": json.loads(coverage.read_text(encoding="utf8")),
+                    },
+                    ensure_ascii=False,
+                ).encode()
         self.send_response(200)
         self.send_header("Content-Type", mime + "; charset=utf-8")
         self.send_header("Cache-Control", "no-store")

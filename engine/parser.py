@@ -3,6 +3,7 @@ import os
 import re
 from datetime import datetime, timedelta, timezone
 
+from .mentions import REVERSAL, actor, excluded
 from .scoring import score
 
 logger = logging.getLogger(__name__)
@@ -21,6 +22,7 @@ DOUBT = re.compile(
 
 
 def extract(text, rules):
+    title = text[:300]
     for sentence in re.split(
         r"[\r\n]+|(?<=[!?;])\s+|(?<!млн\.)(?<!тыс\.)(?<!млрд\.)(?<=\.)\s+", text.strip()
     ):
@@ -29,7 +31,7 @@ def extract(text, rules):
         inns, codes = INN.findall(quote), SECTOR.findall(quote)
         for kind, rule in rules.items():
             hit = re.search(rule["pattern"], quote, re.IGNORECASE)
-            if not hit:
+            if not hit or excluded(kind, quote, title):
                 continue
             amount, weight, basis, warning = score(kind, quote)
             industry = kind == "industry"
@@ -39,16 +41,35 @@ def extract(text, rules):
                 warning = "uncertain"
             if len(names) > 1 or len(inns) > 1 or (industry and len(codes) != 1):
                 warning = "ambiguous_context"
-            if names and not industry:
+            subject, claimed = actor(kind, quote, hit) if not industry else ("", "")
+            if not subject and names and not industry:
                 after = kind in ("court", "subsidiary", "split")
                 if (names[0].start() > hit.start()) != after:
                     warning = "check_role"
+                elif len(names) == 1 and not re.search(
+                    r'[«"]', quote[: names[0].start()]
+                ):
+                    subject = " ".join(names[0].groups())
+                    warning = warning or "check_role"
+            if (
+                not names
+                and not subject
+                and len(inns) == 1
+                and not re.search(r'[«"]', quote)
+            ):
+                claimed = inns[0]
+            if subject and re.search(
+                r"\b(?:подписали|заключили)\b", quote, re.IGNORECASE
+            ):
+                warning = warning or "check_role"
+            if inns and not claimed:
+                warning = "ambiguous_context"
             yield {
                 "event_type": kind,
                 "quote": quote,
                 "object": quote[hit.end() :].strip(" .,:"),
-                "subject": " ".join(names[0].groups()) if names else "",
-                "claimed_inn": inns[0] if inns else "",
+                "subject": subject,
+                "claimed_inn": claimed,
                 "sector": codes[0] if industry and codes else "",
                 "amount_rub": amount,
                 "weight": weight,
@@ -59,6 +80,7 @@ def extract(text, rules):
 
 def indexed_contract(row):
     from .demand import META
+
     ref = row["case_ref"] or ""
     match = re.fullmatch(r"(?:test:)?eis:contract:([0-9]+)", ref)
     if not match or row["url"].split("#")[0] != (
@@ -66,7 +88,7 @@ def indexed_contract(row):
         + match[1]
     ):
         return None
-    quote = row["body"].split(META,1)[0]
+    quote = row["body"].split(META, 1)[0]
     supplier = re.fullmatch(
         r"Поставщик \(ИНН ([0-9]{10}|[0-9]{12})\) заключил контракт на [0-9]+(?:[.,][0-9]+)? руб\.",
         quote,
@@ -194,7 +216,15 @@ def run(db, rules, progress=None, *, now=None, limit=None):
 
 def process(db, row, rules, infer):
     # Validate the whole answer before writing any events.
-    events = list(infer(row["title"] + "\n" + row["body"], rules))
+    text = row["title"] + "\n" + row["body"]
+    events = []
+    for event in infer(text, rules):
+        kind = event["event_type"]
+        if excluded(kind, event["quote"], text[:300]):
+            continue
+        if kind in ("contract", "tender") and REVERSAL.search(text):
+            event["warning"] = event["warning"] or "uncertain"
+        events.append(event)
     save_events(db, row, events)
 
 

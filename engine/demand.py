@@ -245,6 +245,47 @@ MEAL = re.compile(
     r"готов\w+ (?:блюд|ед)|пищев\w+ производств|фасовк|розлив", re.IGNORECASE
 )
 
+# A request names the work or supply being sought. The series can be narrower
+# than the sector's usual market basket (e.g. diesel, excluding petrol).
+REQUEST = (
+    r"\b(?:ищ(?:ет|ут|ем)|требу(?:ется|ются)|нуж(?:ен|на|но|ны)|закупа(?:ет|ют|ем))\s+"
+)
+REQUEST_START = re.compile(REQUEST, re.IGNORECASE)
+BUYER = re.compile(
+    r"\b(?:завод|предприяти|комбинат|компани|фабрик|заказчик|подрядчик|"
+    r"перевозчик|оператор|производител|муниципалитет|мэри|администраци|ооо\b|пао\b|ао\b)",
+    re.IGNORECASE,
+)
+UNCERTAIN_REQUEST = re.compile(
+    r"\b(?:не|нет|если|возможно|якобы|вероятно|ранее|прежде|опроверг\w*|"
+    r"опровержени\w*|отмен\w*|отказ\w*|заверш\w*|прекра\w*)\b|\?",
+    re.IGNORECASE,
+)
+REQUEST_RULES = {
+    "electrical-copper-v1": (
+        ELECTRIC,
+        ("CU-M1",),
+        (
+            r"(?:помощь\s+)?(?:электромонтажник\w*|электротехник(?:и|ов|ам)|электрик(?:и|ов))"
+            r"|подрядчик\w*\s+(?:на|для)\s+электромонтаж\w*"
+        ),
+    ),
+    "steelwork-steel-v1": (
+        STEEL,
+        ("STEEL",),
+        r"(?:поставщик\w*\s+)?(?:стальн\w*\s+металлоконструкци\w*|стальн\w*\s+конструкци\w*)",
+    ),
+    "diesel-supply-v1": (
+        FUEL,
+        ("FUEL-DT", "MOEX-DTL"),
+        r"(?:поставщик\w*\s+)?(?:дизтоплив\w*|дизельн\w*\s+топлив\w*)",
+    ),
+}
+REQUEST_PATTERNS = {
+    key: re.compile(REQUEST + "(?:" + target + r")\b", re.IGNORECASE)
+    for key, (_, _, target) in REQUEST_RULES.items()
+}
+
 
 def places(text, geo):
     locations = {code for code, rx in geo.items() if rx.search(text)}
@@ -256,8 +297,7 @@ def places(text, geo):
     return locations
 
 
-def project(row, geo):
-    """One headline and its lead, to avoid linking different stories in a roundup."""
+def _local_story(row, geo):
     title = row["title"].strip()
     lead = " ".join(row["body"].split())[:460]
     text = title + " " + lead
@@ -274,6 +314,11 @@ def project(row, geo):
         re.IGNORECASE,
     ):
         return None
+    return locations.pop(), title, lead
+
+
+def _project(row, region, title, lead):
+    text = title + " " + lead
     facility = FACILITY.search(title) or re.search(
         r"\bпроизводств[оа]\b", title, re.IGNORECASE
     )
@@ -309,7 +354,7 @@ def project(row, geo):
         else:
             return None
     return (
-        locations.pop(),
+        region,
         targets,
         {
             "kind": "news",
@@ -322,43 +367,111 @@ def project(row, geo):
     )
 
 
+def project(row, geo):
+    """Classify a local construction or launch story."""
+    story = _local_story(row, geo)
+    return _project(row, *story) if story else None
+
+
+def news_targets(row, geo):
+    story = _local_story(row, geo)
+    if not story:
+        return
+    region, title, lead = story
+    found = _project(row, *story)
+    items = {sector: found[2] for sector in found[1]} if found else {}
+    text = title + " " + lead
+    if REQUEST_START.search(text) and not UNCERTAIN_REQUEST.search(text):
+        headline_places = places(title, geo)
+        for field in (title, lead):
+            for quote in re.split(r"[.!?;,]\s*|\s+[—–]\s+", field):
+                if not BUYER.search(quote):
+                    continue
+                for key, pattern in REQUEST_PATTERNS.items():
+                    if not pattern.search(quote):
+                        continue
+                    if not headline_places and region not in places(quote, geo):
+                        continue
+                    sector = REQUEST_RULES[key][0]
+                    item = items.get(sector) or {
+                        "kind": "news",
+                        "stage": "plan",
+                        "text": title,
+                        "detail": lead,
+                        "url": row["url"],
+                        "date": row["published"],
+                    }
+                    items[sector] = dict(
+                        item, request_rule=key, request_quote=quote.strip()
+                    )
+    for sector, item in items.items():
+        yield region, sector, item
+
+
+def matches_symbol(symbol, prefixes):
+    return any(symbol == p or symbol.startswith(p + "-") for p in prefixes)
+
+
 def market_links(markets, symbols, region, evidence, now, blocked, moving):
     """Only relate comparable series to a local observation near the measurement."""
-    days = [(date(q["date"]).astimezone(MSK).date(), q["url"]) for q in evidence]
+    days = [(date(q["date"]).astimezone(MSK).date(), q) for q in evidence]
 
-    def near(series):
+    def near(series, candidates):
         try:
             start = calendar_date.fromisoformat(series["start"])
             end = calendar_date.fromisoformat(series["end"])
         except (ValueError, KeyError, TypeError):
             return set()
         return {
-            url
-            for day, url in days
+            (day, q["url"])
+            for day, q in candidates
             if start - timedelta(days=7) <= day <= end + timedelta(days=7)
         }
 
     result = []
     for m in markets:
-        if m["url"] in blocked or not any(
-            m["symbol"] == k or m["symbol"].startswith(k + "-") for k in symbols
-        ):
+        if m["url"] in blocked or not matches_symbol(m["symbol"], symbols):
             continue
         if m.get("region") and str(m["region"]).zfill(2) != region:
             continue
         if "Москва и Центр" in m.get("source", "") and region not in ("77", "50"):
             continue
-        price = near(m) if moving(m, now) else set()
-        volume = near(m["turnover"]) if turnover.rising(m, now) else set()
-        if price or volume:
-            result.append(
-                dict(
-                    m,
-                    price_signal=bool(price),
-                    volume_signal=bool(volume),
-                    linked_urls=sorted(price | volume),
-                )
+        candidates = [
+            (day, q)
+            for day, q in days
+            if q["url"] != m["url"]
+            and (
+                "request_rule" not in q
+                or matches_symbol(m["symbol"], REQUEST_RULES[q["request_rule"]][1])
             )
+        ]
+        price = near(m, candidates) if moving(m, now) else set()
+        volume = near(m["turnover"], candidates) if turnover.rising(m, now) else set()
+        if price or volume:
+            matches = price | volume
+            linked = dict(
+                m,
+                price_signal=bool(price),
+                volume_signal=bool(volume),
+                linked_urls=sorted({url for _, url in matches}),
+            )
+            linked.pop("request_links", None)  # Recompute when validating stored proof.
+            pairs = [
+                {
+                    "rule": q["request_rule"],
+                    "news_url": q["url"],
+                    "measures": [
+                        k
+                        for k, hits in (("price", price), ("volume", volume))
+                        if (day, q["url"]) in hits
+                    ],
+                }
+                for day, q in candidates
+                if "request_rule" in q and (day, q["url"]) in matches
+            ]
+            if pairs:
+                linked["request_links"] = pairs
+            result.append(linked)
     return result
 
 
@@ -374,7 +487,9 @@ def priority(signal):
     return [
         len(signal.get("channels", [])),
         int(bool(stats.get("stable"))),
-        int(growth) + int(both),
+        int(growth)
+        + int(both)
+        + int(any(m.get("request_links") for m in signal.get("markets", []))),
     ]
 
 
@@ -390,7 +505,8 @@ def decision(eis, news, chat, market):
         channels.append("market")
     concrete = any(n["stage"] in ("work", "launch", "permit") for n in news)
     price = any(m.get("price_signal", True) for m in market)
-    ready = bool("eis" in channels or concrete or (chat and (price or news)))
+    pair = any(m.get("request_links") for m in market)
+    ready = bool("eis" in channels or concrete or pair or (chat and (price or news)))
     return channels, ready
 
 
@@ -409,11 +525,8 @@ def combine(sectors, chats, markets, news, contracts, now, blocked, geo, moving)
             or not timedelta(0) <= now - stamp < timedelta(days=30)
         ):
             continue
-        found = project(row, geo)
-        if found:
-            region, targets, item = found
-            for sector in targets:
-                projects[region, sector].setdefault(item["url"], item)
+        for region, sector, item in news_targets(row, geo):
+            projects[region, sector].setdefault(item["url"], item)
     local = {
         (s["region"], s["sector"]): s for s in chats if s["region"] and s["strong"]
     }
@@ -472,12 +585,30 @@ def valid(proof, now, blocked, moving):
     evidence = proof["evidence"]
     if any(q["url"] in blocked for q in evidence):
         return False
+    if "market_symbols" not in proof and (
+        any("request_rule" in q for q in evidence)
+        or any("request_links" in m for m in proof["markets"])
+    ):
+        return False
 
     def fresh(q, days):
         stamp = date(q["date"])
         return stamp and timedelta(0) <= now - stamp < timedelta(days=days)
 
     news = [q for q in evidence if q["kind"] == "news" and fresh(q, 30)]
+    for q in news:
+        if "request_rule" in q:
+            rule = q["request_rule"]
+            quote = q.get("request_quote") or ""
+            if (
+                rule not in REQUEST_RULES
+                or REQUEST_RULES[rule][0] != proof["sector"]
+                or not REQUEST_PATTERNS[rule].search(quote)
+                or not BUYER.search(quote)
+                or not (quote in q["text"] or quote in q["detail"])
+                or UNCERTAIN_REQUEST.search(q["text"] + " " + q["detail"])
+            ):
+                return False
     chat = [q for q in evidence if q["kind"] == "chat" and fresh(q, 7)]
     prices = [m for m in proof["markets"] if m["url"] not in blocked and moving(m, now)]
     stats = (

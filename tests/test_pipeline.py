@@ -39,6 +39,21 @@ class Pipeline(unittest.TestCase):
     def rows(self, query):
         return [tuple(r.values()) for r in self.db.execute(query)]
 
+    def test_brand_replay_keeps_evidence_and_blocks_unverified_sales(self):
+        self.tick([
+            dict(self.items[0], title="«Луч» выиграл торги на 12 млн рублей.",
+                 body="Бренд «Луч» принадлежит ООО «Север»."),
+            dict(self.items[1], title="Форвард подписал контракт на сезон."),
+            dict(self.items[2], title="«Волна» выиграла торги на 12 млн рублей."),
+        ])
+        rows = self.rows("select subject,inn,map_status,status,matches from events order by subject")
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0][:3], ("Волна", None, "ambiguous"))
+        self.assertEqual(len(json.loads(rows[0][4])), 2)
+        self.assertEqual(rows[1][:4], ("Луч", "7700000016", "mapped", "needs_manual_review"))
+        self.assertIn("принадлежит", json.loads(rows[1][4])[0]["link_quote"])
+        self.assertEqual(self.rows("select count(*) from triggers where active=1"), [(0,)])
+
     def test_monitor_snapshot(self):
         self.tick(self.items)
         ranking = json.loads((self.folder / "ranking.json").read_text(encoding="utf8"))
@@ -75,7 +90,7 @@ class Pipeline(unittest.TestCase):
             self.rows(
                 "select count(*) from information_schema.tables where table_schema=current_schema() and table_type='BASE TABLE' and table_name <> 'alembic_version'"
             ),
-            [(6,)],
+            [(7,)],
         )
         self.assertEqual(self.rows("select count(*) from news"), [(11,)])
         self.assertEqual(self.rows("select count(*) from stream"), [(8,)])

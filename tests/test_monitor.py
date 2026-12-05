@@ -1,9 +1,15 @@
 import csv
+import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from engine.monitor import client_triggers, significance
+from engine.monitor import (
+    client_history,
+    client_triggers,
+    prospect_history,
+    significance,
+)
 
 
 class ClientTriggersTests(unittest.TestCase):
@@ -83,6 +89,66 @@ class ClientTriggersTests(unittest.TestCase):
         )
         self.assertEqual(rows[1]["kind"], "risk")
         self.assertEqual(rows[0]["url"], "https://news.example/article")
+
+    def test_saved_events_merge_products_and_keep_live_precedence(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            row = dict.fromkeys(self.fields, "")
+            row.update(
+                source="eis-file",
+                inn="123",
+                event_type="contract",
+                product="A",
+                quote="Контракт",
+                url="https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=123",
+            )
+            for folder, rows in [
+                ("live", [row]),
+                ("eis-week-one", [dict(row, quote="Другая формулировка")]),
+                (
+                    "eis-month-two",
+                    [
+                        row,
+                        dict(row, product="B"),
+                        dict(row, source="eis-gosplan-test", product="test"),
+                    ],
+                ),
+                ("demo", [dict(row, product="demo")]),
+            ]:
+                (root / folder).mkdir()
+                self.write_stream(root / folder / "stream.csv", rows)
+            log = root / "live/notifications.jsonl"
+            log.write_text(json.dumps(dict(row, inn="999")) + "\n", encoding="utf8")
+            all_rows = client_history(root, "all")
+            self.assertEqual(len(all_rows), 3)
+            self.assertEqual(len({r["event_key"] for r in all_rows}), 2)
+            self.assertEqual(all_rows[0]["origin"], "Рабочий поток")
+            self.assertEqual(len(client_history(root, "live")), 1)
+            self.assertEqual(len(client_history(root, "archive")), 3)
+            self.assertEqual(client_history(root, "demo")[0]["product"], "demo")
+
+    def test_archive_candidates_survive_empty_live_and_duplicate_snapshot(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            folder = root / "demand-history/2026-12-05"
+            folder.mkdir(parents=True)
+            card = {
+                "status": "hypothesis",
+                "inn": "123",
+                "region": "77",
+                "proof": {"sector": "ИТ", "channels": ["eis"]},
+            }
+            report = {
+                "regional": {
+                    "as_of": "2026-12-05",
+                    "opportunities": [card, {"status": "confirmed"}],
+                }
+            }
+            for path in [folder / "report.json", root / "demand-history.json"]:
+                path.write_text(json.dumps(report), encoding="utf8")
+            result = prospect_history(root)
+            self.assertFalse(result["has_live"])
+            self.assertEqual(len(result["regional"]["opportunities"]), 1)
 
     def test_significance_boundaries_and_unknown_score(self):
         for score, expected in (

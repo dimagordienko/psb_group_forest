@@ -21,6 +21,7 @@ CANCELLATION = re.compile(
     re.IGNORECASE,
 )
 MANUAL_REVIEW_CODES = {
+    "brand_review",
     "ambiguous",
     "ambiguous_amount",
     "ambiguous_context",
@@ -30,6 +31,7 @@ MANUAL_REVIEW_CODES = {
     "uncertain",
 }
 REASON_TEXT = {
+    "brand_review": "Сверьте оператора бренда и ИНН с первичным документом.",
     "validated": "Факт прошёл проверки и может участвовать в выдаче.",
     "ambiguous": "Нужно уточнить компанию: найдено несколько совпадений.",
     "ambiguous_amount": "Сумма требует ручной проверки.",
@@ -236,6 +238,8 @@ def evaluate(events, cfg, now):
                 codes.append("unconfirmed")
 
             matches = json.loads(event["matches"])
+            if any(c.get("method") in {"article","brand","directory"} for c in matches):
+                codes.append("brand_review")
             active = [company for company in matches if company["active"] == "1"]
             if matches and not active:
                 codes.append("inactive")

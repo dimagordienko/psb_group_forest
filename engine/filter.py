@@ -1,5 +1,7 @@
 import re
 
+from .mentions import excluded
+
 
 def is_negated(text, position):
     before = text[max(0, position - 120) : position]
@@ -15,7 +17,7 @@ def run(db, rules):
     for row in rows:
         title = row["title"] or ""
         body = row["body"] or ""
-        text = (title + " " + body).casefold()
+        text = (title + "\n" + body).casefold()
 
         matches = []
         diagnostics = []
@@ -35,6 +37,22 @@ def run(db, rules):
             all_pattern_hits = (
                 list(re.finditer(pattern, text, re.IGNORECASE)) if pattern else []
             )
+            if rule_name in ("contract", "revenue_growth") and all_pattern_hits:
+                kept = []
+                for hit in all_pattern_hits:
+                    sentence = (
+                        re.split(r"[.!?;\n]", text[: hit.start()])[-1]
+                        + re.split(r"[.!?;\n]", text[hit.start() :])[0]
+                    )
+                    if not excluded(rule_name, sentence, title + " " + body[:240]):
+                        kept.append(hit)
+                if not kept:
+                    diagnostics.append(
+                        "Спортивный контракт"
+                        if rule_name == "contract"
+                        else "Общий товарооборот"
+                    )
+                all_pattern_hits = kept
             pattern_hits = [
                 found
                 for found in all_pattern_hits

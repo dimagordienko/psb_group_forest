@@ -9,9 +9,9 @@
 <body class="client">
 <aside><div class="brand"><i aria-hidden="true"></i>ПСБ</div>
 <nav aria-label="Разделы клиента"><a href="#overview"><span>▦</span>Обзор</a><a href="#companies"><span>▥</span>Компании</a><a href="#events"><span>◷</span>События</a><a href="/client/prospects"><span>◇</span>Потенциальные клиенты</a></nav>
-<footer><a href="/admin">Администратор ↗</a></footer></aside>
-<main><header class="mast"><div><div class="role">Кабинет клиента</div><h1 id="title">Сигналы для МСП</h1></div><label>Источник данных<select id="dataset"><option value="demo">Демоданные</option><option value="live">Рабочий поток</option></select></label></header>
-<form id="filters"><div class="filters">
+<div class="notify-settings"><label class="notify-switch"><input type="checkbox" id="notify-enabled" checked> Уведомления</label><small id="notify-state" role="status"></small></div><footer><a href="/admin">Администратор ↗</a></footer></aside>
+<main><header class="mast"><div><div class="role">Кабинет клиента</div><h1 id="title">Сигналы для МСП</h1></div><label>Источник данных<select id="dataset"><option value="all">Все реальные данные</option><option value="live">Только рабочий поток</option><option value="archive">Только архив</option><option value="demo">Демоданные</option></select></label></header>
+<p id="scope" class="muted" style="margin-bottom:15px"></p><form id="filters"><div class="filters">
 <label>Период<select id="period"><option value="">За всё время</option><option value="30">Последние 30 дней</option><option value="7">Последние 7 дней</option></select></label>
 <label>Регион<select id="region"><option value="">Все регионы</option></select></label>
 <label>Тип события<select id="event"><option value="">Все типы</option></select></label>
@@ -37,12 +37,15 @@ function render(){
   const view=Object.hasOwn(views,location.hash.slice(1))?location.hash.slice(1):'overview'
   for(const link of document.querySelectorAll('nav a'))link.setAttribute('aria-current',link.hash==='#'+view?'page':'false')
   el('title').textContent=views[view]
+  const active=signals.filter(r=>r.origin==='Рабочий поток')
+  const total=new Set(signals.map(r=>r.event_key)).size
+  el('scope').textContent=el('dataset').value==='demo'?'Учебные примеры.':'До фильтров · событий '+total+' · предложений и рисков '+signals.length+' · из рабочего потока '+active.length+'. Архив показывает результат на дату прогона. Перед контактом проверьте актуальность.'
   const query=el('search').value.trim().toLowerCase(), days=Number(el('period').value)
   const rows=signals.filter(r=>(!days||Date.parse(r.published)>=Date.now()-days*86400000)
     &&(!el('level').value||r.significance===el('level').value)
     &&(!el('event').value||r.event_type===el('event').value)
     &&(!el('region').value||r.region===el('region').value)
-    &&[r.company,r.inn,r.quote,r.product,r.rationale,r.region,types[r.event_type]||r.event_type].join(' ').toLowerCase().includes(query))
+    &&[r.company,r.inn,r.quote,r.product,r.rationale,r.region,r.origin,r.source,types[r.event_type]||r.event_type].join(' ').toLowerCase().includes(query))
   rows.sort((a,b)=>{
     const byDate=(Date.parse(b.published)||0)-(Date.parse(a.published)||0)
     if(el('sort').value==='name')return a.company.localeCompare(b.company,'ru')||byDate
@@ -54,20 +57,21 @@ function render(){
   el('head').innerHTML='<tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr>'
   const groups=new Map()
   for(const r of rows){
-    const key=companies?r.inn||r.company:events?JSON.stringify([r.inn,r.event_type,r.url,r.published,r.quote]):groups.size
+    const key=companies?r.inn||r.company:events?r.event_key:groups.size
     if(!groups.has(key))groups.set(key,[])
     groups.get(key).push(r)
   }
-  el('count').textContent='Найдено: '+groups.size
+  el('count').textContent=(events?'Событий ':companies?'Компаний ':'Предложений и рисков ')+groups.size
   el('rows').innerHTML=[...groups.values()].map(group=>{
     const r=group[0],date=new Date(r.published), name=esc(r.company),region=esc(r.region||'—')
     const company='<b class="company-name">'+name+'</b><small>'+region+' · ИНН '+esc(r.inn)+'</small>'
-    const event='<span class="tag '+esc(r.significance)+'">'+esc(levels[r.significance])+'</span><small>'+(Number.isNaN(+date)?'':date.toLocaleDateString('ru-RU'))+'</small><span class="tag">'+esc(types[r.event_type]||r.event_type)+'</span>'
-    const source=r.url&&el('dataset').value==='live'?'<a target="_blank" rel="noopener noreferrer" href="'+esc(r.url)+'">'+esc(r.source||'Источник')+'</a>':(el('dataset').value==='demo'?'Демонстрационная публикация':esc(r.source||'Источник не указан'))
+    const origin='<small>'+esc([...new Set(group.map(x=>x.origin))].join(' · '))+'</small>'
+    const event=origin+'<span class="tag '+esc(r.significance)+'">'+esc(levels[r.significance])+'</span><small>'+(Number.isNaN(+date)?'':date.toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'}))+'</small><span class="tag">'+esc(types[r.event_type]||r.event_type)+'</span>'
+    const source=r.url&&el('dataset').value!=='demo'?'<a target="_blank" rel="noopener noreferrer" href="'+esc(r.url)+'">'+esc(r.source||'Источник')+'</a>':(el('dataset').value==='demo'?'Демонстрационная публикация':esc(r.source||'Источник не указан'))
     const evidence='<p>'+esc(r.quote)+'</p>'+source
-    const cells=companies?['<button type="button" class="company company-name" data-company="'+esc(r.inn||r.company)+'">'+name+'</button>',region,group.length,group.filter(item=>item.significance==='high').length]:events?[event,company,evidence,group.map(item=>productName(item.product)).join('<br>')]:[company,event,productName(r.product)+'<small class="signal-kind">'+(r.kind==='risk'?'Риск':'Предложение')+'</small>','<p class="rationale">'+esc(r.rationale)+'</p><details><summary>Публикация</summary>'+evidence+'</details>']
+    const cells=companies?['<button type="button" class="company company-name" data-company="'+esc(r.inn||r.company)+'">'+name+'</button>',region,new Set(group.map(x=>x.event_key)).size,new Set(group.filter(item=>item.significance==='high').map(x=>x.event_key)).size]:events?[event,company,evidence,group.map(item=>productName(item.product)+'<small>'+esc(item.rationale)+'</small>').join('<br>')]:[company,event,productName(r.product)+'<small class="signal-kind">'+(r.kind==='risk'?'Риск':'Предложение')+'</small>','<p class="rationale">'+esc(r.rationale)+'</p><details><summary>Публикация</summary>'+evidence+'</details>']
     return '<tr>'+cells.map(cell=>'<td>'+cell+'</td>').join('')+'</tr>'
-  }).join('')||'<tr><td colspan="4" class="empty">Сигналов по выбранным условиям нет.</td></tr>'
+  }).join('')||'<tr><td colspan="4" class="empty">Нет записей в этом срезе. Проверьте фильтры или выберите «Все реальные данные» для просмотра архива.</td></tr>'
 }
 async function load(){
   const id=++request
@@ -88,8 +92,9 @@ el('filters').onreset=()=>setTimeout(render,0)
 el('filters').onsubmit=e=>e.preventDefault()
 el('rows').onclick=e=>{const button=e.target.closest('[data-company]');if(button){el('search').value=button.dataset.company;location.hash='overview';render()}}
 el('dataset').onchange=()=>{signals=[];el('filters').reset();options('region',[],v=>v);options('event',[],v=>v);render();el('status').textContent='Загрузка…';load()}
+el('search').value=new URLSearchParams(location.search).get('inn')||''
 window.onhashchange=render
 render()
 load()
 setInterval(load,30000)
-</script></body></html>
+</script><script src="/client-notices.js"></script></body></html>

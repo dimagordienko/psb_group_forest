@@ -16,10 +16,10 @@ summary small{display:block;margin:5px 0 0 19px;font-weight:400}
 <body class="client">
 <aside><div class="brand"><i aria-hidden="true"></i>ПСБ</div>
 <nav aria-label="Разделы клиента"><a href="/client#overview"><span>▦</span>Обзор</a><a href="/client#companies"><span>▥</span>Компании</a><a href="/client#events"><span>◷</span>События</a><a href="/client/prospects" aria-current="page"><span>◇</span>Потенциальные клиенты</a></nav>
-<footer><a href="/admin">Администратор ↗</a></footer></aside>
+<div class="notify-settings"><label class="notify-switch"><input type="checkbox" id="notify-enabled" checked> Уведомления</label><small id="notify-state" role="status"></small></div><footer><a href="/admin">Администратор ↗</a></footer></aside>
 <main>
 <header class="mast"><div><div class="role">Кабинет клиента</div><h1>Потенциальные клиенты</h1></div>
-<label>Источник данных<select id="dataset"><option value="live">Рабочий поток</option><option value="history">Архив за месяц</option></select></label></header>
+<label>Источник данных<select id="dataset"><option value="all">Все реальные данные</option><option value="live">Только рабочий поток</option><option value="history">Последний месячный архив</option></select></label></header>
 <p>Эти МСП подходят по региону и профилю деятельности. Раскройте компанию, чтобы узнать, почему стоит связаться с ней. Выше стоят совпадения нескольких каналов. При равенстве учитываем устойчивость закупок и согласованность показателей. Участие в заказах пока не подтверждено.</p>
 <p id="status" role="status"></p><div id="metrics" class="cards"></div>
 <div class="filters">
@@ -68,7 +68,7 @@ function matches(p,k){
 }
 function reason(parent,c){
  const p=c.proof,b=add(parent,'div',null,'reason'),e=p.eis
- add(b,'h3',p.sector)
+ add(b,'small',c.origin);add(b,'h3',p.sector)
  for(const k of channels(p))add(b,'span',names[k],'tag')
  if(e?.rising){
   add(b,'p','Доля закупок в регионе за два периода по 15 дней выросла с '+e.before+' из '+e.total_before+' до '+e.current+' из '+e.total_current+' (+'+e.delta_pp+' п. п.).')
@@ -125,25 +125,31 @@ function render(){
   if(group.some(x=>matches(x.proof,'newsMarket')))add(h,'span','Новости + рынок','tag ok')
   if(group.some(x=>growth(x.proof)))add(h,'span','Растут число и сумма закупок','tag ok')
   add(h,'small',region(c.region)+' · ИНН '+c.inn+' · ОКВЭД '+c.okved)
-  add(h,'small',group.map(x=>x.proof.sector+' · '+channels(x.proof).map(k=>names[k]).join(' + ')).join(' / '))
+  add(h,'small',group.map(x=>x.origin+' · '+x.proof.sector+' · '+channels(x.proof).map(k=>names[k]).join(' + ')).join(' / '))
   for(const item of group)reason(d,item)
  }
- if(!groups.size)add(list,'p',rows.length?'Нет совпадений. Измените фильтры.':'Пока нет проверенных компаний в этом срезе.','empty')
+ for(const opt of el('channel').options){
+  opt.dataset.label??=opt.textContent
+  opt.textContent=opt.dataset.label+' ('+new Set(rows.filter(c=>matches(c.proof,opt.value)).map(c=>c.inn)).size+')'
+ }
+ if(!groups.size&&el('dataset').value==='live'&&el('channel').value==='eis'&&!rows.some(c=>matches(c.proof,'eis')))add(list,'p','В рабочем потоке пока нет гипотез ЕИС. Выберите «Все реальные данные» или месячный архив.','empty')
+ else if(!groups.size)add(list,'p',rows.length?'Нет совпадений. Измените фильтры.':'Пока нет проверенных компаний в этом срезе.','empty')
  el('count').textContent=Math.min(limit,groups.size)+' из '+groups.size
  el('more').hidden=limit>=groups.size
 }
 async function load(){
- const id=++seq,archive=historyMode()
+ const id=++seq,archive=historyMode(),all=el("dataset").value==="all"
  try{
-  const res=await fetch(archive?'/demand-history.json':'/early.json',{cache:'no-store'})
+  const res=await fetch(all?'/api/client/prospects':archive?'/demand-history.json':'/early.json',{cache:'no-store'})
   if(!res.ok)throw Error('Срез временно недоступен.')
   const d=await res.json()
   if(id!==seq)return
   if(!d.regional)throw Error(archive?'Архив ещё не подготовлен.':'Ожидаем расчёт регионального спроса.')
   el('status').textContent=archive?'Архив · '+d.regional.coverage.start+' — '+d.regional.as_of:'Рабочий срез · '+new Date(d.at).toLocaleString('ru-RU')+(Date.now()-Date.parse(d.at)>3600000?' · данные устарели':'')
-  const next=JSON.stringify([archive,d.at,d.export_revision,d.regional.opportunities])
+  if(all)el('status').textContent=(d.has_live&&d.at?'Рабочий срез · '+new Date(d.at).toLocaleString('ru-RU'):'Рабочий срез пока недоступен')+' · '+(d.archives.join(', ')||'Нет архива')+'. Повторы объединены. Числа в фильтре оснований относятся ко всему выбранному срезу.'
+  const next=JSON.stringify([all,archive,d.at,d.export_revision,d.regional.opportunities])
   if(next===revision)return
-  rows=d.regional.opportunities.filter(c=>c.status==='hypothesis'&&c.inn&&c.proof)
+  rows=d.regional.opportunities.filter(c=>c.status==='hypothesis'&&c.inn&&c.proof).map(c=>({...c,origin:c.origin||(archive?'Архив · '+d.regional.as_of:'Рабочий поток')}))
   options('region',rows.map(c=>c.region),region);options('sector',rows.map(c=>c.proof.sector),k=>k)
   render();revision=next
  }catch(e){if(id===seq){revision='';rows=[];render();el('status').textContent=e.message}}
@@ -152,6 +158,6 @@ function reset(){for(const id of ['search','region','sector','channel'])el(id).v
 for(const id of ['search','region','sector','channel','order'])el(id).oninput=()=>{limit=25;render()}
 el('clear').onclick=reset
 el('more').onclick=()=>{limit+=25;render()}
-el('dataset').onchange=()=>{rows=[];revision='';reset();el('status').textContent='Загрузка…';load()}
+el('dataset').onchange=()=>{rows=[];revision='';render();el('status').textContent='Загрузка…';load()}
 load();setInterval(load,60000)
-</script></body></html>
+</script><script src="/client-notices.js"></script></body></html>

@@ -3,6 +3,7 @@ import json
 import os
 from datetime import datetime, timezone
 
+from . import client_history
 from .regional import opportunities
 from .scoring import rank_companies
 
@@ -52,6 +53,7 @@ def run(db, folder, now=None):
             )
     export(db, folder / "stream.csv", "SELECT * FROM stream ORDER BY id DESC")
     cards = opportunities(db, now or datetime.now(timezone.utc), ())
+    client_history.publish(db,folder,cards)
     write_csv(
         folder / "opportunities.csv",
         [

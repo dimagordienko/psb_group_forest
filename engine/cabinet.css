@@ -58,3 +58,15 @@ small {font-size:.9375rem}
 .client .company-name,.client .product-name {font-size:1.25rem; line-height:1.35; overflow-wrap:anywhere}
 .client .product-name {font-weight:600}
 .client .signal-kind {font-size:1.125rem}
+
+.notify-switch {display:flex;align-items:center;gap:8px;padding:10px 0;cursor:pointer}
+.notify-switch input {width:18px;height:18px;accent-color:var(--blue)}
+#notify-state {display:block;margin-bottom:10px}
+.notice-tray {position:fixed;z-index:15;right:16px;bottom:16px;width:min(390px,calc(100vw - 32px));max-height:75vh;overflow:auto}
+.notice-tray article {background:white;border:1px solid var(--line);border-left:5px solid var(--orange);border-radius:10px;box-shadow:0 6px 22px #20233b26;margin:10px 0;padding:16px;overflow-wrap:anywhere}
+.notice-tray strong {color:var(--blue)}
+.notice-tray p {margin:8px 0}
+.notice-tray button {float:right;padding:1px 9px;font-size:20px}
+
+.notify-settings {padding-inline:10px}
+.client aside footer {margin-top:0}

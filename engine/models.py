@@ -1,4 +1,5 @@
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import JSONB
 
 metadata = sa.MetaData()
 
@@ -125,15 +126,46 @@ collection_state = sa.Table(
     txt("last_status", True),
     txt("last_error"),
     sa.Column(
-        "last_started_at", sa.DateTime(timezone=True), nullable=False, server_default=now
+        "last_started_at",
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=now,
     ),
     sa.Column("last_success_at", sa.DateTime(timezone=True)),
     *(
         sa.Column(name, sa.BigInteger, nullable=False, server_default="0")
         for name in (
-            "runs", "successes", "failures", "interruptions", "pages",
-            "inserted", "updated", "retracted", "duplicate", "unchanged", "skipped",
+            "runs",
+            "successes",
+            "failures",
+            "interruptions",
+            "pages",
+            "inserted",
+            "updated",
+            "retracted",
+            "duplicate",
+            "unchanged",
+            "skipped",
             "warnings",
         )
+    ),
+)
+
+client_history = sa.Table(
+    "client_history",
+    metadata,
+    sa.Column("id", sa.BigInteger, sa.Identity(), primary_key=True),
+    sa.Column("category", sa.Text, nullable=False),
+    sa.Column("event_key", sa.Text, nullable=False, index=True),
+    sa.Column("item_key", sa.Text, nullable=False, unique=True),
+    sa.Column("origin", sa.Text, nullable=False),
+    sa.Column("active", sa.Boolean, nullable=False),
+    sa.Column("notify", sa.Boolean, nullable=False),
+    sa.Column("payload", JSONB, nullable=False),
+    sa.Column(
+        "recorded_at",
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.text("CURRENT_TIMESTAMP"),
     ),
 )

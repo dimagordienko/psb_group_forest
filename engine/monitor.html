@@ -5,7 +5,7 @@
 <p id="clock"></p><div id="issues"></div><div class="cards" id="cards"></div><p id="funnel"></p>
 <div class="grid"><section><h2>Этапы запуска</h2><div id="steps"></div></section>
 <section><h2>Публикации запуска</h2>
-<div class="bar"><input id="search" placeholder="Заголовок, ИНН, источник…" aria-label="Поиск"><select id="filter" aria-label="Отбор"><option value="all">Все публикации</option><option value="pass">Прошли фильтр</option><option value="reject">Отсеяны</option><option value="pending">Ждут решения</option><option value="invalid">Есть отклонённое событие</option><option value="signal">Есть сигнал</option></select></div>
+<div class="bar"><input id="search" placeholder="Заголовок, ИНН, источник…" aria-label="Поиск"><select id="filter" aria-label="Отбор"><option value="all">Все публикации</option><option value="pass">Прошли фильтр</option><option value="reject">Отсеяны</option><option value="pending">Ждут решения</option><option value="mapped">Найдено юрлицо</option><option value="ambiguous">Несколько кандидатов</option><option value="invalid">Есть отклонённое событие</option><option value="signal">Есть сигнал</option></select></div>
 <p class="muted">Раскройте заголовок, чтобы увидеть ключевые слова, цитату, результат сопоставления и рекомендации.</p><div id="list"></div></section></div></main>
 <script>
 const el=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
@@ -19,12 +19,13 @@ const category=r=>/^eis-(week|month)-/.test(r.folder)?'eis':r.folder.startsWith(
 el(view+'-tab').setAttribute('aria-current','page')
 el('page-title').textContent=headings[view]
 let data,selected=params.get('run')||'',signature=''
+if(['mapped','ambiguous'].includes(params.get('filter')))el('filter').value=params.get('filter')
 function decision(n){return (n.passed??Boolean(n.keywords))?'pass':n.status==='parsed'?'reject':'pending'}
 function list(){
  if(!data)return
  const open=new Set([...document.querySelectorAll('details[open]')].map(x=>x.id))
  const f=el('filter').value,q=el('search').value.toLowerCase()
- const rows=data.news.filter(n=>JSON.stringify(n).toLowerCase().includes(q)&&(f==='all'||decision(n)===f||n.events.some(e=>f==='invalid'&&e.is_valid===0||f==='signal'&&e.products.length)))
+ const rows=data.news.filter(n=>JSON.stringify(n).toLowerCase().includes(q)&&(f==='all'||decision(n)===f||n.events.some(e=>(['mapped','ambiguous'].includes(f)&&e.map_status===f)||f==='invalid'&&e.is_valid===0||f==='signal'&&e.products.length)))
  el('list').innerHTML=(data.news.length?'<small>Показано '+rows.length+' из '+data.news.length+'</small>':'<p class="muted">В этом проходе очередь пуста. Число полученных записей и повторов видно у сборщика.</p>')+rows.map(n=>{
  const d=decision(n),id='n'+n.id
  return '<details id="'+id+'" '+(open.has(id)?'open':'')+'><summary>'+esc(n.title)+'<br><small>'+esc(n.source)+' · </small>'+badge(d==='pass'?'ok':'',({pass:'Прошла',reject:'Отсеяна',pending:'Ожидает'})[d])+' '+badge('',n.events.length+' событий')+'</summary>'+
@@ -35,13 +36,17 @@ function list(){
  (n.status==='parse_failed'?'<p>Повторные попытки исчерпаны.</p>':'')+
  (n.parse_error?'<p>'+esc(n.parse_error)+(n.parse_after?'<br>Повтор не раньше '+esc(new Date(n.parse_after).toLocaleString('ru-RU')):'')+'</p>':'')+
  (d==='pass'&&n.status==='parsed'&&!n.events.length?'<p>Парсер не выделил событий.</p>':'')+
- n.events.map(e=>'<p><b>'+esc(e.event_type)+'</b> · '+esc(e.quote)+(e.object?'<br>'+esc(e.object):'')+(e.warning?'<br>'+esc(e.warning):'')+'<br>Маппер · '+esc(e.subject||'')+' · '+esc(e.map_status)+' · ИНН '+esc(e.inn||'—')+'<br>Проверка · '+esc(e.reason||'ожидается')+'<br>'+e.products.map(esc).join('<br>')+'</p>').join('')+'</details>'
+ n.events.map(e=>'<p><b>'+esc(e.event_type)+'</b> · '+esc(e.quote)+(e.object?'<br>'+esc(e.object):'')+(e.warning?'<br>'+esc(e.warning):'')+'<br>Маппер · '+esc(e.subject||'')+' · '+esc(e.map_status)+' · ИНН '+esc(e.inn||'—')+(e.companies||[]).map(c=>'<br>'+esc(c.name)+' · '+esc(c.inn)+' · '+esc(c.region)+' · '+esc(({directory:'Справочник брендов. Проверьте оператора',brand:'Совпало торговое название. Проверьте оператора',article:'Связь указана в статье. Проверьте оператора',legal:'Юридическое название',inn:'ИНН из публикации'})[c.method]||'Реестр')+(c.link_quote?' · '+esc(c.link_quote):'')).join('')+(e.candidate_count>10?'<br>Показаны первые 10 из '+esc(e.candidate_count):'')+'<br>Проверка · '+esc(e.reason||'ожидается')+'<br>'+e.products.map(esc).join('<br>')+'</p>').join('')+'</details>'
  }).join('')
 }
 function draw(){
  const n=data.news,passed=n.filter(x=>decision(x)==='pass').length,rejected=n.filter(x=>decision(x)==='reject').length
  el('cards').innerHTML=[['В подборке',n.length],['Прошли фильтр',passed],['Отсеяны',rejected],['Выделено событий',n.reduce((a,x)=>a+x.events.length,0)]].map(([t,v])=>'<div>'+t+'<strong>'+v+'</strong></div>').join('')
  el('issues').textContent=data.issues.join(' · ')
+ if(view==='history'){
+  const events=n.flatMap(x=>x.events),mapped=events.filter(e=>e.map_status==='mapped')
+  el('funnel').textContent='Сопоставлено событий '+mapped.length+' · Уникальных ИНН '+new Set(mapped.map(e=>e.inn).filter(Boolean)).size+' · Неоднозначных событий '+events.filter(e=>e.map_status==='ambiguous').length+' · С предложениями '+events.filter(e=>e.products.length).length+'. Для просмотра выберите «Найдено юрлицо». Совпадение в реестре само по себе не подтверждает сделку.'
+ }
  if(view==='eis'){
  const counts=[['Прошли фильтр',passed],['Разобраны',n.filter(x=>x.events.length).length],
   ['Сопоставлены',n.filter(x=>x.events.some(e=>e.map_status==='mapped')).length],
@@ -81,7 +86,7 @@ el('runs').onchange=e=>{
  const query=new URLSearchParams()
  if(view!=='live')query.set('view',view)
  if(selected)query.set('run',selected)
- history.replaceState(null,'',query.size?'/?'+query:'/')
+ history.replaceState(null,'',query.size?'/admin?'+query:'/admin')
  poll()
 }
 el('search').oninput=list;el('filter').onchange=list;poll();setInterval(poll,2000)

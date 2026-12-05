@@ -22,7 +22,9 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: &database_url postgresql://${POSTGRES_USER:-psb}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-psb}
-    command: ["python", "-m", "alembic", "upgrade", "head"]
+    volumes:
+      - ./runtime/docker:/app/runtime:ro
+    command: ["sh", "-ec", "python -m alembic upgrade head && python -m engine.client_history"]
   app:
     image: psb-msp-app
     depends_on:
@@ -61,6 +63,7 @@ services:
         condition: service_started
     command: ["python", "-m", "engine.monitor"]
     environment:
+      DATABASE_URL: *database_url
       MONITOR_BIND: 0.0.0.0
     ports:
       - "127.0.0.1:${MONITOR_PORT:-8080}:8080"

@@ -142,13 +142,15 @@ def refresh(start, end, queries, limit, output, *, workers=1):
     return int(failures > 0)
 
 
-def replay(start, end, output):
+def replay(start, end, output, *, fresh=False):
     data = output.read_bytes()
     if not json.loads(data):
         logger.warning("Для прогона нет публикаций")
         return 0
     root = Path(__file__).resolve().parents[1]
     key = hashlib.sha256(data).hexdigest()[:10]
+    if fresh:
+        key += "-" + datetime.now(MOSCOW).strftime("%Y%m%d%H%M%S%f")
     folder = root / "runtime" / f"rbc-history-{start}_{end}-{key}"
     folder.mkdir(parents=True, exist_ok=True)
     if (folder / "ranking.json").is_file():
@@ -188,6 +190,11 @@ def main():
     cli.add_argument(
         "--replay", action="store_true", help="Показать результат в архивной вкладке"
     )
+    cli.add_argument(
+        "--reprocess",
+        action="store_true",
+        help="Повторить разбор сохранённого JSON в новой схеме без скачивания",
+    )
     cli.add_argument("--query", action="append")
     cli.add_argument("--per-query", type=int, default=3)
     cli.add_argument(
@@ -225,6 +232,10 @@ def main():
     if not 1 <= args.per_query <= 20:
         cli.error("--per-query должен быть от 1 до 20")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    if args.reprocess:
+        if not args.out.is_file():
+            cli.error("Нет сохранённой выборки --out")
+        return replay(start, end, args.out, fresh=True)
     result = refresh(
         start, end, args.query or DEFAULT_QUERIES, args.per_query, args.out, workers=6
     )
