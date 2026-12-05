@@ -2,6 +2,8 @@ import csv
 import json
 import re
 from collections import defaultdict
+from functools import lru_cache
+from pathlib import Path
 
 
 def norm(name):
@@ -100,8 +102,19 @@ def matches_sector(company, sectors):
     )
 
 
+@lru_cache(maxsize=1)
+def selected_registry(path, signature, candidates):
+    """Reuse the filtered rows until the file or the lookup keys change."""
+    return Registry(path, candidates)
+
+
 def run(db, path):
-    events = db.execute("SELECT * FROM events").fetchall()
+    events = db.execute(
+        """SELECT e.*,n.case_ref,n.url,
+                  CASE WHEN n.case_ref LIKE 'eis:contract:%' THEN n.body ELSE '' END AS body
+           FROM events e
+           JOIN news n ON n.id=e.news_id"""
+    ).fetchall()
     if not events:
         return
     candidates = (
@@ -109,8 +122,18 @@ def run(db, path):
         {norm(e["subject"]) for e in events if e["subject"] and not e["claimed_inn"]},
         {e["sector"] for e in events if e["event_type"] == "industry" and e["sector"]},
     )
-    registry = Registry(path, candidates)
+    path = Path(path).resolve()
+    stat = path.stat()
+    registry = selected_registry(
+        path,
+        (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns),
+        tuple(frozenset(group) for group in candidates),
+    )
     for e in events:
+        # The Gosplan index supplies an INN but no legal name. Its generated
+        # role label can be copied literally by the model. Keep the raw fact.
+        if supplier_placeholder(e):
+            e = dict(e, subject="")
         status, rows = registry.match(e)
         db.execute(
             """UPDATE events SET map_status=%s,inn=%s,matches=%s,status='pending',
@@ -122,3 +145,21 @@ def run(db, path):
                 e["id"],
             ),
         )
+
+
+def supplier_placeholder(event):
+    number = (event["case_ref"] or "").removeprefix("eis:contract:")
+    inn = event["claimed_inn"] or ""
+    return (
+        event["event_type"] == "contract"
+        and event["case_ref"] == "eis:contract:" + number
+        and number.isascii()
+        and number.isdecimal()
+        and event["url"]
+        == "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber="
+        + number
+        and norm(event["subject"] or "") == "поставщик"
+        and valid_inn(inn)
+        and event["body"].startswith(f"Поставщик (ИНН {inn}) заключил контракт")
+        and event["quote"] in event["body"]
+    )

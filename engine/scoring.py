@@ -23,6 +23,9 @@ BASE_WEIGHTS = {
     "contract": 75,
     "branch": 70,
     "jobs": 35,
+    # Provisional operating signals, calibrated like hiring until pilot outcomes exist.
+    "revenue_growth": 35,
+    "material_purchase": 35,
     "tax": 80,
     "court": 90,
     "split": 65,
@@ -73,8 +76,14 @@ def score(kind, quote):
         return None, None, "Не установлена связь суммы со сделкой", "check_amount"
     factor = UNITS[m[2] or ""]
     value = Decimal(m[1].replace(" ", "").replace(",", ".")) * factor
-    if not 0 < value <= 10**18 or value != int(value):
+    if not 1 <= value <= 10**18 or value * 100 != int(value * 100):
         return None, None, "Некорректная цена", "invalid_amount"
+    if value != int(value):
+        return (
+            int(value), int(value),
+            f"Точная цена {value:f} ₽. Для ранжирования взяты полные рубли без округления вверх.",
+            "",
+        )
     return (
         int(value),
         int(value),

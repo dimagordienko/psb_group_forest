@@ -55,6 +55,19 @@ class Pipeline(unittest.TestCase):
             sum(len(e["products"]) for n in run["news"] for e in n["events"]), 8
         )
 
+    def test_early_ranking_is_separate_and_does_not_stack_products(self):
+        from engine.early import ranking
+
+        self.tick(self.items)
+        original = (self.folder / "ranking.json").read_bytes()
+        base = ranking(self.db, [], self.now)
+        boosted = ranking(self.db, [{"codes": ["41.20"], "bonus": 6}], self.now)
+        self.assertEqual(len(base), 2)
+        self.assertEqual({r["inn"]: r["bonus"] for r in boosted},
+                         {"7700000016": 6, "7700000023": 0})
+        self.assertEqual((self.folder / "ranking.json").read_bytes(), original)
+        self.assertEqual(self.rows("select count(*) from stream"), [(8,)])
+
     def test_demo_and_repeat(self):
         self.tick(self.items)
         self.tick(self.items)
@@ -216,6 +229,8 @@ class Pipeline(unittest.TestCase):
 
     def test_all_rule_types(self):
         extra = [
+            "ООО «Север» увеличило выручку за последний месяц.",
+            "ООО «Север» закупило материалы для производства.",
             "ООО «Север» увеличило число вакансий.",
             "ООО «Север» получило требование ФНС.",
             "Произошло разделение капитала ООО «Север».",

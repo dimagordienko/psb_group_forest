@@ -21,7 +21,7 @@ class Contract(BaseModel):
 class Feed(Contract):
     name: NonEmpty
     adapter: Literal[
-        "rss", "rbc", "ria", "regional", "vacancies", "eis", "fns", "arbitration", "fssp"
+        "rss", "rbc", "ria", "regional", "vacancies", "eis", "eis_api", "fns", "arbitration", "fssp"
     ] | None = None
     url: NonEmpty | None = None
     directory: NonEmpty | None = None
@@ -29,6 +29,7 @@ class Feed(Contract):
     max_pages: int = Field(default=10, ge=1, le=100)
     lookback_hours: int = Field(default=24, ge=1, le=720)
     token_env: Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")] | None = None
+    region: Annotated[str, StringConstraints(pattern=r"^[0-9]{2}$")] | None = None
     inns: list[Inn] = Field(default_factory=list)
 
     @field_validator("url")
@@ -45,6 +46,11 @@ class Feed(Contract):
         if self.adapter in {"eis", "fns"}:
             if self.directory is None or self.url is not None:
                 raise ValueError("Для выгрузки нужен параметр directory")
+        elif self.adapter == "eis_api":
+            endpoint = "https://v2.gosplan.info/fz44/contracts"
+            if self.region is None or self.url not in (None, endpoint) or self.directory is not None:
+                raise ValueError("eis_api requires a buyer region and the Gosplan endpoint")
+            self.url = endpoint
         elif self.url is None or self.directory is not None:
             raise ValueError("Для сетевого источника нужен параметр url")
         if self.adapter in {"arbitration", "fssp"} and (

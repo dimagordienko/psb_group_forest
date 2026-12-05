@@ -30,13 +30,30 @@ services:
         condition: service_completed_successfully
     environment:
       DATABASE_URL: *database_url
+      GOSPLAN_API_KEY: ${GOSPLAN_API_KEY:-}
       LLM_URL: ${LLM_URL:-}
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_KEY: ${LLM_KEY:-}
+      YANDEX_CLOUD_FOLDER: ${YANDEX_CLOUD_FOLDER:-}
+      YANDEX_CLOUD_API_KEY: ${YANDEX_CLOUD_API_KEY:-}
+      YANDEX_CLOUD_MODEL: ${YANDEX_CLOUD_MODEL:-}
     volumes:
       - ./runtime/docker:/app/runtime
       - ./config:/app/config:ro
       - ./data:/app/data:ro
+  early:
+    image: psb-msp-app
+    command: ["python", "-m", "engine.early", "--watch", "--publish-chats"]
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: *database_url
+    volumes:
+      - ./config:/app/config:ro
+      - ./runtime/docker:/app/runtime
+      - ./data:/app/data:ro
+    restart: unless-stopped
   monitor:
     image: psb-msp-app
     depends_on:

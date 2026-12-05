@@ -55,7 +55,7 @@ def connect(folder, migrate=True):
     return db
 
 
-def cycle(db, folder, registry, cfg, items=(), stage="all", now=None):
+def cycle(db, folder, registry, cfg, items=(), stage="all", now=None, *, handoff=None):
     now = now or datetime.now(timezone.utc)
     policy = read(ROOT / "config/rules.yaml")
     trace = Trace(db, folder, cfg, registry, stage)
@@ -76,12 +76,24 @@ def cycle(db, folder, registry, cfg, items=(), stage="all", now=None):
                     logger.exception("Ошибка ленты %s", feed.get("name"))
                     trace.data["issues"].append(f"Ошибка источника {feed.get('name')}")
                     errors += 1
+    if handoff is not None:
+        handoff(trace, policy, errors)
+        return errors
+    return finish(db, folder, registry, cfg, stage, now, trace, policy, errors)
+
+
+def finish(db, folder, registry, cfg, stage, now, trace, policy, errors):
     if stage in ("all", "filter"):
         with trace.step("filter"), db.transaction():
             filter.run(db, policy)
     if stage in ("all", "parse"):
         with trace.step("parse"):
-            failed = parser.run(db, policy, progress=trace.progress)
+            failed = parser.run(
+                db,
+                policy,
+                progress=trace.progress,
+                limit=12 if cfg.get("_watch_interval") else None,
+            )
             errors += failed
             if failed:
                 trace.data["issues"].append(
@@ -117,6 +129,33 @@ def cycle(db, folder, registry, cfg, items=(), stage="all", now=None):
     return errors
 
 
+def start_processing(folder, registry, cfg, trace, policy, errors):
+    def work():
+        try:
+            with closing(connect(folder, migrate=False)) as db:
+                trace.db = db
+                finish(
+                    db,
+                    folder,
+                    registry,
+                    cfg,
+                    "all",
+                    datetime.now(timezone.utc),
+                    trace,
+                    policy,
+                    errors,
+                )
+        except Exception as exc:
+            logger.exception("Ошибка фоновой обработки")
+            trace.data.update(state="error", end=time.time())
+            trace.data["issues"].append(type(exc).__name__)
+            trace.save()
+
+    worker = Thread(target=work, name="process-queue")
+    worker.start()
+    return worker
+
+
 def main():
     cli = argparse.ArgumentParser(description="Мониторинг событий МСП")
     cli.add_argument("command", choices=["demo", "once", "watch"])
@@ -137,6 +176,7 @@ def main():
     )
     interval = 300
     updater = None
+    worker = None
     next_registry_check = float("-inf")
     try:
         prepare_local_database()
@@ -181,9 +221,42 @@ def main():
                     "Нет источников. Укажите feeds или --input. Для примера запустите demo"
                 )
             with closing(connect(folder, migrate=False)) as db:
-                errors = cycle(
-                    db, folder, selected_registry, cfg, items, args.stage, now
-                )
+                if args.command == "watch" and args.stage == "all":
+                    if worker is not None and worker.is_alive():
+                        logger.info(
+                            "Обработка продолжается. Собираем следующую порцию в БД."
+                        )
+                        errors = cycle(
+                            db, folder, selected_registry, cfg, items, "collect", now
+                        )
+                    else:
+
+                        def handoff(
+                            trace,
+                            policy,
+                            failures,
+                            registry=selected_registry,
+                            settings=cfg,
+                        ):
+                            nonlocal worker
+                            worker = start_processing(
+                                folder, registry, settings, trace, policy, failures
+                            )
+
+                        errors = cycle(
+                            db,
+                            folder,
+                            selected_registry,
+                            cfg,
+                            items,
+                            "all",
+                            now,
+                            handoff=handoff,
+                        )
+                else:
+                    errors = cycle(
+                        db, folder, selected_registry, cfg, items, args.stage, now
+                    )
             if args.command != "watch":
                 return int(bool(errors))
         except Exception:

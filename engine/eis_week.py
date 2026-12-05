@@ -23,28 +23,38 @@ ROOT = Path(__file__).resolve().parents[1]
 logger = logging.getLogger(__name__)
 
 
-def fetch(start, end, region, pages):
-    token = os.environ.get("GOSPLAN_API_KEY")
+PAGE_SIZE = 100
+
+
+def contract_page(request, start, end, region, offset, token):
     host = "v2.gosplan.info" if token else "v2test.gosplan.info"
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     params = {
         "region": region,
-        "limit": 100,
+        "limit": PAGE_SIZE,
+        "skip": offset,
         "sort": "published_at_asc",
-        "published_after": datetime.combine(start, time.min, MOSCOW).isoformat(),
-        "published_before": datetime.combine(end, time.max, MOSCOW).isoformat(),
+        "published_after": start.isoformat(),
+        "published_before": end.isoformat(),
     }
+    raw, _ = request(
+        f"https://{host}/fz44/contracts?{urlencode(params)}", headers=headers
+    )
+    batch = json.loads(raw, parse_float=Decimal)
+    if not isinstance(batch, list) or len(batch) > PAGE_SIZE:
+        raise ValueError("Invalid Gosplan contracts page")
+    return batch
+
+
+def fetch(start, end, region, pages):
+    token = os.environ.get("GOSPLAN_API_KEY")
+    lower = datetime.combine(start, time.min, MOSCOW)
+    upper = datetime.combine(end, time.max, MOSCOW)
     records = []
     for index in range(pages):
-        params["skip"] = 100 * index
-        raw, _ = download(
-            f"https://{host}/fz44/contracts?{urlencode(params)}", headers=headers
-        )
-        batch = json.loads(raw, parse_float=Decimal)
-        if not isinstance(batch, list):
-            raise TypeError("Ожидается список контрактов ГосПлан")
+        batch = contract_page(download, lower, upper, region, PAGE_SIZE * index, token)
         records.extend(batch)
-        if len(batch) < 100:
+        if len(batch) < PAGE_SIZE:
             return records, False
     return records, True
 
@@ -70,7 +80,6 @@ def publications(records, start, end, label):
             continue
         if number in seen:
             continue
-        seen.add(number)
         suppliers = entry.get("suppliers")
         if (
             entry.get("stage") not in {"E", "EC"}
@@ -98,14 +107,19 @@ def publications(records, start, end, label):
         except (ValueError, KeyError, ArithmeticError):
             skipped += 1
             continue
+        seen.add(number)
         selected[number] = item.publication.model_dump()
     return list(selected.values()), skipped
 
 
-def replay(output, start, end, label, trusted):
-    key = hashlib.sha256(output.read_bytes() + str(trusted).encode()).hexdigest()[:10]
-    folder = ROOT / "runtime" / f"eis-week-{start}_{end}-{key}"
+def replay(output, start, end, label, trusted, *, coverage=None):
+    # Keep old snapshots available after the change to exact kopeck handling.
+    key = hashlib.sha256(b"contract-v2" + output.read_bytes() + str(trusted).encode()).hexdigest()[:10]
+    period = "month" if coverage is not None else "week"
+    folder = ROOT / "runtime" / f"eis-{period}-{start}_{end}-{key}"
     folder.mkdir(parents=True, exist_ok=True)
+    if coverage is not None:
+        write_json(folder / "coverage.json", coverage)
     if (folder / "ranking.json").exists():
         logger.info("Прогон уже доступен: %s", folder.name)
         return 0
@@ -184,7 +198,9 @@ def main():
             records, bounded = fetch(start, end, args.region, args.pages)
         if not isinstance(records, list):
             raise TypeError("Ожидается JSON-массив контрактов")
-        label = "eis-file" if args.input else "eis-gosplan"
+        label = "eis-file" if args.input else (
+            "eis-gosplan" if os.getenv("GOSPLAN_API_KEY") else "eis-gosplan-test"
+        )
         items, skipped = publications(records, start, end, label)
     except URLError as exc:
         status = getattr(exc, "code", "сеть или TLS")
@@ -224,7 +240,7 @@ def main():
     if not items:
         logger.warning("Подходящих контрактов для прогона нет")
     elif args.replay:
-        return replay(args.out, start, end, label, not args.input or args.trust_input)
+        return replay(args.out, start, end, label, label == "eis-gosplan" or args.trust_input)
     return 0
 
 

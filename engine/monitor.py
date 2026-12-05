@@ -127,7 +127,8 @@ class Trace:
             )
             or "JSON / demo",
             "filter": "news → config/rules.yaml",
-            "parse": public_url(os.getenv("LLM_URL", "")) or "Локальные шаблоны",
+            "parse": (public_url(os.getenv("LLM_URL", "")) or "Локальные шаблоны")
+            + " · структурированные контракты ЕИС без LLM",
             "map": str(registry),
             "validate": "Реестр, дата, доверие и противоречия",
             "rules": "config/rules.yaml → triggers",
@@ -211,7 +212,7 @@ class Trace:
                 row, url=public_url(row["url"]), passed=passed, events=[]
             )
         for event in db.execute(
-            """SELECT e.news_id,e.event_type,e.quote,e.inn,e.map_status,e.reason,e.is_valid,
+            """SELECT e.news_id,e.event_type,e.quote,e.object,e.subject,e.warning,e.inn,e.map_status,e.reason,e.is_valid,
             ARRAY(SELECT t.product || ' · ' || t.inn FROM triggers t WHERE t.event_id=e.id AND t.active=1) AS products
             FROM events e WHERE e.news_id=ANY(%s) ORDER BY e.id""",
             (list(news),),
@@ -262,7 +263,7 @@ def snapshots():
         folder = path.parents[1].name
         category = (
             "eis"
-            if folder.startswith("eis-week-")
+            if folder.startswith(("eis-week-", "eis-month-"))
             else "history"
             if folder.startswith("rbc-history-")
             else "live"
@@ -271,6 +272,33 @@ def snapshots():
         if len(group) < 100:
             group.append(path)
     return [path for group in groups.values() for path in group]
+
+
+def demand_snapshot(root):
+    """Include completed mapping between two five-minute collection snapshots."""
+    snapshot = root / "early.json"
+    if not snapshot.exists():
+        return b"{}"
+    raw = snapshot.read_bytes()
+    export = root / "live" / "opportunities.json"
+    if not export.exists() or export.stat().st_mtime_ns <= snapshot.stat().st_mtime_ns:
+        return raw
+    data = json.loads(raw)
+    regional = data.get("regional")
+    if not regional:
+        return raw
+    current = {
+        (s["region"], s["sector"]): s for s in regional["signals"] if s["ready"]
+    }
+    cards = []
+    for card in json.loads(export.read_bytes()):
+        proof = card.get("proof", {})
+        key = (card.get("region"), proof.get("sector"))
+        if card["status"] == "confirmed" or current.get(key) == proof:
+            cards.append(card)
+    regional["opportunities"] = cards
+    data["export_revision"] = export.stat().st_mtime_ns
+    return json.dumps(data, ensure_ascii=False).encode()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -290,7 +318,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
         mime = "application/json"
-        if path == "/admin":
+        if path == "/admin" or (path == "/" and any(k in parse_qs(urlsplit(self.path).query) for k in ("view","run"))):
             body = Path(__file__).with_name("monitor.html").read_bytes()
             mime = "text/html"
         elif path == "/cabinet.css":
@@ -298,6 +326,9 @@ class Handler(BaseHTTPRequestHandler):
             mime = "text/css"
         elif path in ("/", "/client"):
             body = Path(__file__).with_name("client.html").read_bytes()
+            mime = "text/html"
+        elif path == "/client/prospects":
+            body = Path(__file__).with_name("prospects.html").read_bytes()
             mime = "text/html"
         elif path == "/api/client/triggers":
             dataset = parse_qs(urlsplit(self.path).query).get("dataset", ["live"])[0]
@@ -314,6 +345,14 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 self.send_json(503, {"error": "Не удалось прочитать данные триггеров"})
             return
+        elif path == "/early":
+            body = Path(__file__).with_name("early.html").read_bytes()
+            mime = "text/html"
+        elif path == "/early.json":
+            body = demand_snapshot(ROOT)
+        elif path == "/demand-history.json":
+            report = ROOT / "demand-history.json"
+            body = report.read_bytes() if report.exists() else b"{}"
         elif path == "/runs":
             body = json.dumps(
                 [{"id": p.name, "folder": p.parents[1].name} for p in snapshots()]
@@ -324,6 +363,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_error(404)
                 return
             body = file.read_bytes()
+            coverage = file.parents[1] / "coverage.json"
+            if file.parents[1].name.startswith("eis-month-") and coverage.exists():
+                body = json.dumps({
+                    **json.loads(body),
+                    "coverage": json.loads(coverage.read_text(encoding="utf8")),
+                },ensure_ascii=False).encode()
         self.send_response(200)
         self.send_header("Content-Type", mime + "; charset=utf-8")
         self.send_header("Cache-Control", "no-store")

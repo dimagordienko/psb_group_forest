@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Потенциальные клиенты · ПСБ</title>
+<link rel="stylesheet" href="/cabinet.css">
+<style>
+#list>details{max-inline-size:none;border-top:1px solid var(--line);padding:16px 20px;overflow-wrap:anywhere}
+.list>details[open]{border-left:4px solid var(--orange);background:#fafaff}
+summary small{display:block;margin:5px 0 0 19px;font-weight:400}
+.reason{margin:14px 0 4px 19px;max-width:78ch}
+.reason h3{margin:0 0 6px}.reason a{display:block;margin:8px 0}
+.ask{padding:12px 16px;background:#eeedfc;border-radius:7px}
+.tag{margin:4px 5px 0 0}.list summary:hover{text-decoration:underline}
+#more{margin:14px auto;display:block}#more[hidden]{display:none}
+</style></head>
+<body class="client">
+<aside><div class="brand"><i aria-hidden="true"></i>ПСБ</div>
+<nav aria-label="Разделы клиента"><a href="/client#overview"><span>▦</span>Обзор</a><a href="/client#companies"><span>▥</span>Компании</a><a href="/client#events"><span>◷</span>События</a><a href="/client/prospects" aria-current="page"><span>◇</span>Потенциальные клиенты</a></nav>
+<footer><a href="/admin">Администратор ↗</a></footer></aside>
+<main>
+<header class="mast"><div><div class="role">Кабинет клиента</div><h1>Потенциальные клиенты</h1></div>
+<label>Источник данных<select id="dataset"><option value="live">Рабочий поток</option><option value="history">Архив за месяц</option></select></label></header>
+<p>Эти МСП подходят по региону и профилю деятельности. Раскройте компанию, чтобы узнать, почему стоит связаться с ней. Выше стоят совпадения нескольких каналов. При равенстве учитываем устойчивость закупок и согласованность показателей. Участие в заказах пока не подтверждено.</p>
+<p id="status" role="status"></p><div id="metrics" class="cards"></div>
+<div class="filters">
+<label>Регион<select id="region"><option value="">Все регионы</option></select></label>
+<label>Направление<select id="sector"><option value="">Все направления</option></select></label>
+<label>Основание<select id="channel"><option value="">Все источники</option><option value="multi">Совпали каналы</option><option value="newsMarket">Новости + рынок</option><option value="growth">Растёт сумма закупок</option><option value="volume">Растёт объём торгов</option><option value="eis">Закупки ЕИС</option><option value="news">Деловые новости</option><option value="chat">Обсуждения</option><option value="market">Цена и торги</option></select></label>
+<label>Порядок<select id="order"><option value="priority">По основаниям</option><option value="name">По названию</option></select></label>
+</div>
+<div class="tools"><input id="search" type="search" aria-label="Поиск" placeholder="Компания, ИНН, ОКВЭД или текст публикации"><button id="clear">Сбросить фильтры</button></div>
+<section class="panel"><div class="section-title"><h2>Кому позвонить</h2><span id="count"></span></div><div class="list" id="list"></div><button id="more" hidden>Показать ещё 25</button></section>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+const names={eis:'Закупки ЕИС',news:'Деловые новости',chat:'Обсуждения',market:'Цена и торги'}
+const stages={permit:'Получено разрешение',work:'Идут работы',launch:'Запуск',plan:'Планы'}
+const areas={'01':'Адыгея','04':'Республика Алтай','12':'Марий Эл','16':'Татарстан','29':'Архангельская область','49':'Магаданская область','50':'Московская область','53':'Новгородская область','57':'Орловская область','66':'Свердловская область','74':'Челябинская область','76':'Ярославская область','77':'Москва','78':'Санкт-Петербург'}
+const region=k=>areas[k]?areas[k]+' · '+k:'Регион '+k
+const channels=p=>p.channels||['chat','market']
+const historyMode=()=>el('dataset').value==='history'
+let rows=[],limit=25,seq=0,revision=''
+function add(p,tag,text,cls){
+ const n=document.createElement(tag)
+ if(text!=null)n.textContent=text
+ if(cls)n.className=cls
+ p.append(n);return n
+}
+function source(p,url,label){
+ if(!/^https?:\/\//i.test(url))return add(p,'p',label)
+ const a=add(p,'a',label+' ↗');a.href=url;a.target='_blank';a.rel='noopener noreferrer'
+}
+function options(id,values,label){
+ const s=el(id),old=s.value
+ s.replaceChildren(s.options[0])
+ for(const k of [...new Set(values)].sort((a,b)=>label(a).localeCompare(label(b),'ru')))s.add(new Option(label(k),k))
+ s.value=values.includes(old)?old:''
+}
+const rub=v=>v==null?'нет данных':Number(v).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽'
+const growth=p=>p.eis?.rising&&p.eis.value?.change>0
+function matches(p,k){
+ const keys=channels(p)
+ if(k==='multi')return keys.length>1
+ if(k==='newsMarket')return p.markets.some(m=>p.evidence.some(q=>q.kind==='news'&&m.linked_urls?.includes(q.url)))
+ if(k==='growth')return growth(p)
+ if(k==='volume')return p.markets.some(m=>m.volume_signal)
+ return !k||keys.includes(k)
+}
+function reason(parent,c){
+ const p=c.proof,b=add(parent,'div',null,'reason'),e=p.eis
+ add(b,'h3',p.sector)
+ for(const k of channels(p))add(b,'span',names[k],'tag')
+ if(e?.rising){
+  add(b,'p','Доля закупок в регионе за два периода по 15 дней выросла с '+e.before+' из '+e.total_before+' до '+e.current+' из '+e.total_current+' (+'+e.delta_pp+' п. п.).')
+  const v=e.value
+  if(v){
+   add(b,'p','Сумма заключённых контрактов отрасли · '+rub(v.before)+' → '+rub(v.current)+(v.change==null?'':' ('+(v.change>0?'+':'')+v.change.toLocaleString('ru-RU')+'%)'))
+   add(b,'small',v.detail)
+  }
+  add(b,'small',e.stable?'Рост сохраняется при исключении одной закупки.':'Одна закупка может изменить вывод.')
+ }
+ for(const q of p.evidence.filter(q=>q.kind!=='eis')){
+  add(b,'small',(stages[q.stage]||'Обсуждение')+' · '+new Date(q.date).toLocaleDateString('ru-RU'))
+  source(b,q.url,q.text)
+  if(q.detail)add(b,'p',q.detail)
+ }
+ if(p.markets.length)add(b,'p','Связанный рынок · '+p.sector+'. Проверьте объём закупок и условия фиксации цены. Рыночная активность сама по себе не подтверждает местный заказ.')
+ for(const m of p.markets){
+  source(b,m.url,m.name+' · '+(m.source||'Рынок'))
+  for(const q of p.evidence.filter(q=>q.kind==='news'&&m.linked_urls?.includes(q.url)))add(b,'small','Совпадает по отрасли и времени · '+q.text)
+  if(m.price_signal!==false)add(b,'p','Цена +'+m.change.toFixed(2)+'% · '+m.start+' — '+m.end)
+  if(m.volume_signal){const v=m.turnover;add(b,'p','Объём торгов · '+v.first+' → '+v.last+' '+v.unit+' · '+v.start+' — '+v.end);if(v.first_mln_rub!=null&&v.last_mln_rub!=null)add(b,'p','Оборот · '+v.first_mln_rub+' → '+v.last_mln_rub+' млн ₽');add(b,'small',v.detail)}
+ }
+ if(e?.rising){
+  const refs=add(b,'details');add(refs,'summary','Посмотреть закупки')
+  for(const q of e.evidence)source(refs,q.url,'№ '+q.notice+' · '+q.text)
+ }
+ add(b,'p',c.rationale,'ask')
+}
+function render(){
+ const query=el('search').value.trim().toLowerCase(),groups=new Map(),pairs=new Set(),regions=new Set()
+ for(const c of rows){
+  const p=c.proof
+  if(['region','sector'].some(k=>el(k).value&&el(k).value!==p[k]))continue
+  if(!matches(p,el('channel').value))continue
+  if(query&&![c.company,c.inn,c.okved,region(c.region),p.sector,c.rationale,...p.evidence.map(q=>q.text+' '+(q.detail||''))].join(' ').toLowerCase().includes(query))continue
+  if(!groups.has(c.inn))groups.set(c.inn,[])
+  groups.get(c.inn).push(c);pairs.add(c.region+'|'+p.sector);regions.add(c.region)
+ }
+ el('metrics').replaceChildren()
+ for(const [label,value] of [['Компании',groups.size],['Регионы',regions.size],['Гипотезы спроса',pairs.size],['Совпали каналы · МСП',[...groups.values()].filter(g=>g.some(c=>channels(c.proof).length>1)).length]]){
+  const box=add(el('metrics'),'div');add(box,'small',label);add(box,'strong',value)
+ }
+ const priority=c=>c.priority||[channels(c.proof).length,Number(!!c.proof.eis?.stable),0]
+ const compare=(a,b)=>b[0]-a[0]||b[1]-a[1]||b[2]-a[2]
+ const rank=g=>g.map(priority).sort(compare)[0]
+ const sorted=[...groups.values()].sort((a,b)=>(el('order').value==='priority'?compare(rank(a),rank(b)):0)||a[0].company.localeCompare(b[0].company,'ru'))
+ const list=el('list'),opened=new Set([...list.querySelectorAll('details[open][data-inn]')].map(n=>n.dataset.inn))
+ list.replaceChildren()
+ for(const group of sorted.slice(0,limit)){
+  const c=group[0],d=add(list,'details');d.dataset.inn=c.inn;d.open=opened.has(c.inn)
+  const h=add(d,'summary',c.company)
+  const n=rank(group)[0]
+  if(n>1){d.style.borderLeft='4px solid #f25b16';add(h,'span','Совпали каналы · '+n,'tag high')}
+  if(group.some(x=>matches(x.proof,'newsMarket')))add(h,'span','Новости + рынок','tag ok')
+  if(group.some(x=>growth(x.proof)))add(h,'span','Растут число и сумма закупок','tag ok')
+  add(h,'small',region(c.region)+' · ИНН '+c.inn+' · ОКВЭД '+c.okved)
+  add(h,'small',group.map(x=>x.proof.sector+' · '+channels(x.proof).map(k=>names[k]).join(' + ')).join(' / '))
+  for(const item of group)reason(d,item)
+ }
+ if(!groups.size)add(list,'p',rows.length?'Нет совпадений. Измените фильтры.':'Пока нет проверенных компаний в этом срезе.','empty')
+ el('count').textContent=Math.min(limit,groups.size)+' из '+groups.size
+ el('more').hidden=limit>=groups.size
+}
+async function load(){
+ const id=++seq,archive=historyMode()
+ try{
+  const res=await fetch(archive?'/demand-history.json':'/early.json',{cache:'no-store'})
+  if(!res.ok)throw Error('Срез временно недоступен.')
+  const d=await res.json()
+  if(id!==seq)return
+  if(!d.regional)throw Error(archive?'Архив ещё не подготовлен.':'Ожидаем расчёт регионального спроса.')
+  el('status').textContent=archive?'Архив · '+d.regional.coverage.start+' — '+d.regional.as_of:'Рабочий срез · '+new Date(d.at).toLocaleString('ru-RU')+(Date.now()-Date.parse(d.at)>3600000?' · данные устарели':'')
+  const next=JSON.stringify([archive,d.at,d.export_revision,d.regional.opportunities])
+  if(next===revision)return
+  rows=d.regional.opportunities.filter(c=>c.status==='hypothesis'&&c.inn&&c.proof)
+  options('region',rows.map(c=>c.region),region);options('sector',rows.map(c=>c.proof.sector),k=>k)
+  render();revision=next
+ }catch(e){if(id===seq){revision='';rows=[];render();el('status').textContent=e.message}}
+}
+function reset(){for(const id of ['search','region','sector','channel'])el(id).value='';el('order').value='priority';limit=25;render()}
+for(const id of ['search','region','sector','channel','order'])el(id).oninput=()=>{limit=25;render()}
+el('clear').onclick=reset
+el('more').onclick=()=>{limit+=25;render()}
+el('dataset').onchange=()=>{rows=[];revision='';reset();el('status').textContent='Загрузка…';load()}
+load();setInterval(load,60000)
+</script></body></html>

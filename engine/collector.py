@@ -156,6 +156,7 @@ def save(db, item):
 
 
 def adapter_for(cfg):
+    from .eis_source import EisApiAdapter
     from .registry_api_adapters import ArbitrationAdapter, FsspAdapter
     from .registry_exports import EisAdapter, FnsAdapter
     from .source_adapters import FeedAdapter, RbcAdapter, RegionalAdapter, RiaAdapter, VacanciesAdapter
@@ -168,6 +169,7 @@ def adapter_for(cfg):
         "regional": RegionalAdapter,
         "vacancies": VacanciesAdapter,
         "eis": EisAdapter,
+        "eis_api": EisApiAdapter,
         "fns": FnsAdapter,
         "arbitration": ArbitrationAdapter,
         "fssp": FsspAdapter,

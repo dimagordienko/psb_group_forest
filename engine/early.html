@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ранние сигналы · ПСБ</title>
+<style>
+body{margin:auto;padding:24px;max-width:1100px;background:#f3f6fa;color:#132e52;font:16px/1.5 system-ui}
+nav{display:flex;gap:20px;flex-wrap:wrap}a{color:#19558e}h1{margin-bottom:0}h2{margin-top:32px}h3{margin:0}
+article,details{background:white;padding:18px;margin:12px 0;border-radius:12px;border:1px solid #dbe4ef}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:10px}.grid article{margin:0}
+small{display:block;color:#445b74}strong{font-size:1.3em}.warn{color:#944210}summary{cursor:pointer}
+blockquote{margin:12px 0;border-left:3px solid #819bb7;padding-left:14px}p,li{overflow-wrap:anywhere}
+.scroll{overflow:auto;background:white;border-radius:12px}table{border-collapse:collapse;width:100%;text-align:right}
+td,th{padding:10px;border-bottom:1px solid #dbe4ef;white-space:nowrap}td:first-child,th:first-child{text-align:left}th{background:#e6eef8}
+blockquote{white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+<nav><a href="/admin">Рабочие запуски</a><a href="/admin?view=history">История РБК</a><a href="/admin?view=eis">Контракты ЕИС</a><a href="/early?view=chats">Чаты и воронка</a><a href="/early">Ранние сигналы</a><a href="/early?view=demand">Компании и гипотезы</a><a href="/early?view=demand-history">Спрос за месяц</a><a href="/client/prospects">Кабинет клиента ↗</a></nav>
+<h1>Ранние отраслевые сигналы</h1><p id="status" role="status">Загрузка…</p>
+<main id="report"></main>
+<script>
+const el=id=>document.getElementById(id)
+function add(parent,tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;parent.append(n);return n}
+function link(p,url,title){const a=add(p,'a',title);if(/^https:\/\//.test(url)){a.href=url;a.target='_blank';a.rel='noopener noreferrer'}}
+function pct(v){return (v>0?'+':'')+v.toFixed(2)+' %'}
+const showChats=new URLSearchParams(location.search).get('view')==='chats'
+const archive=new URLSearchParams(location.search).get('view')==='demand-history'
+let lastReport
+const showDemand=archive||new URLSearchParams(location.search).get('view')==='demand'
+if(showDemand)document.title=document.querySelector('h1').textContent=archive?'Региональный спрос за месяц':'Компании и региональный спрос'
+function volume(p,v){
+ if(v.latest!=null)add(p,'small','Последние торги · '+v.date+' · '+v.latest+' контрактов'+(v.latest_mln_rub==null?'':' · '+v.latest_mln_rub+' млн ₽'))
+ if(v.first_mln_rub!=null&&v.last_mln_rub!=null)add(p,'small','Оборот сопоставимых дней · '+v.first_mln_rub+' → '+v.last_mln_rub+' млн ₽')
+ add(p,'small',v.first==null||v.last==null?'Нет сопоставимых периодов торгов':'Торги · '+v.first+' → '+v.last+' '+v.unit+' · '+v.start+' — '+v.end)
+ add(p,'small',v.detail)
+}
+function sources(p,s){
+ for(const m of s.markets){link(p,m.url,m.name);if(m.price_signal!==false)add(p,'small',pct(m.change)+' · '+m.start+' — '+m.end+' · '+m.first+' → '+m.last+' '+m.currency);if(m.volume_signal)volume(p,m.turnover)}
+ for(const q of s.evidence){add(p,'blockquote',q.text);link(p,q.url,'Открыть обсуждение · '+q.date.slice(0,10))}
+}
+function demandView(p,d){
+ const r=d.regional
+ if(!r){add(p,'p','Нет среза. Проверьте журнал early.');return}
+ const labels={eis:'ЕИС',news:'Проекты в СМИ',chat:'Обсуждения',market:'Цена и торги'}
+ const regions={'01':'Адыгея','04':'Республика Алтай','12':'Марий Эл','16':'Татарстан','29':'Архангельская область','49':'Магаданская область','50':'Московская область','53':'Новгородская область','57':'Орловская область','66':'Свердловская область','74':'Челябинская область','76':'Ярославская область','77':'Москва','78':'Санкт-Петербург'}
+ const stages={plan:'Заявлен план',permit:'Получено разрешение',work:'Работы',launch:'Ввод или запуск'}
+ const groups=r.signals.filter(s=>s.ready), cards=r.opportunities.filter(c=>c.status==='hypothesis')
+ const confirmed=r.opportunities.filter(c=>c.status==='confirmed')
+ const match=s=>cards.filter(c=>c.region===s.region&&c.proof.sector===s.sector)
+ const cov=r.coverage
+ if(cov)add(p,'p',cov.start+' — '+cov.end+' · '+cov.source+' · регионов '+Object.keys(cov.regions).length+' · контрактов '+cov.imported+'. Архивная выборка неполная. Использован доступный снимок МСП '+r.registry+'.')
+ else if(!r.notices)add(p,'p','В рабочем потоке нет пригодных извещений ЕИС. Историческая выборка доступна в разделе «Спрос за месяц».','warn')
+ const grid=add(p,'div',null,'grid')
+ for(const [label,value] of [['Гипотез по отрасли и региону',groups.length],['Из них с МСП по ФНС',groups.filter(s=>match(s).length).length],['Разных ИНН',new Set(cards.map(c=>c.inn)).size],['Карточек для проверки',cards.length]]){
+  const box=add(grid,'article');add(box,'small',label);add(box,'strong',value)
+ }
+ add(p,'p','На входе · уникальных извещений '+(r.notices||0)+' · публикаций '+(r.news_read||0)+' · сообщений '+(r.chats_read||0)+' · выросших ценовых рядов '+(r.moves||[]).length)
+ add(p,'p','Основания гипотез · '+Object.entries(labels).map(([k,v])=>v+' '+groups.filter(s=>s.channels?.includes(k)).length).join(' · ')+'. Совпали несколько каналов у '+groups.filter(s=>s.score>1).length+' гипотез.')
+ const rising=groups.filter(s=>s.eis?.rising)
+ if(rising.length)add(p,'p','Проверка устойчивости ЕИС · '+rising.filter(s=>s.eis.stable).length+' из '+rising.length+' направлений сохраняют рост при удалении любой одной новой отраслевой закупки.')
+ const math=add(p,'details');add(math,'summary','Как читать расчёт и ограничения')
+ add(math,'p','Сравниваем последние 15 календарных дней с предыдущими 15 по Москве. Знаменатель охватывает все доступные извещения региона. Нужны рост числа и доли отрасли, данные в первом периоде и минимум две даты во втором. Проверяем, останется ли рост без любой одной новой отраслевой закупки.')
+ add(math,'p','Регион заказчика служит приближением места спроса. В архиве используем подписание, в рабочем потоке публикацию. Несколько контрактов одного извещения считаются один раз.')
+ add(math,'p','Разрешение, работы или запуск дают повод проверить подрядчиков. Для одного плана нужна поддержка обсуждения. Деловая реплика с регионом и рост связанной цены от 3% за 6–8 дней тоже дают гипотезу. Число каналов показывает широту оснований. Они могут описывать одно событие.')
+ add(math,'p','До десяти действующих МСП на группу в порядке реестра по региону регистрации и основному ОКВЭД. Участие, свободные заказы и выручка неизвестны. Эти карточки исключены из продаж.')
+ if(cov)add(math,'p','Ретроспективный срез доступных материалов. Дата снимка цен '+(r.market_at||'не было подходящего снимка')+'. Точность прогнозов здесь не измеряется.')
+ const prices=add(math,'details');add(prices,'summary','Рост цен');sources(prices,{markets:r.moves||[],evidence:[]})
+ if(confirmed.length){
+  const direct=add(p,'details');add(direct,'summary','Подтверждённые предложения · '+confirmed.length)
+  for(const c of confirmed){add(direct,'h3',c.company+' · '+c.product);add(direct,'p',c.rationale);add(direct,'blockquote',c.quote);link(direct,c.url,'Первоисточник')}
+ }
+ add(p,'h2','Проверить спрос')
+ const watch=add(document.createDocumentFragment(),'details')
+ add(watch,'summary','Наблюдения без достаточных оснований · '+(r.signals.length-groups.length))
+ const ordered=[...r.signals].sort((a,b)=>(b.score||0)-(a.score||0)||Number(!!b.eis?.stable)-Number(!!a.eis?.stable))
+ for(const s of ordered){
+  const hits=match(s),b=add(s.ready?p:watch,'article')
+  add(b,'small',(s.ready?'ГИПОТЕЗА':'НАБЛЮДЕНИЕ')+' · '+((s.channels||[]).map(k=>labels[k]).join(' + ')||'нет достаточного основания'),'warn')
+  add(b,'h3',s.sector+' · '+(s.region?(regions[s.region]||'регион')+' '+s.region:'регион не определён'))
+  if(s.ready&&s.score>1){b.style.borderLeft='5px solid #f25b16';add(b,'strong','Совпали каналы · '+s.score)}
+  if(s.ready&&!s.markets.length&&d.markets){
+   const related=d.markets.filter(m=>s.market_symbols?.some(k=>m.symbol===k||m.symbol.startsWith(k+'-')))
+   const eligible=related.filter(m=>m.eligible!==false)
+   const comparable=eligible.filter(m=>m.fresh||m.turnover?.pairs>=3)
+   add(b,'small',!s.market_symbols?.length?'Для этой отрасли рыночный ряд пока не назначен.':!related.length?'В этом срезе нет связанных рыночных рядов.':!eligible.length?'Доступны только справочные цены.':!comparable.length?'Пока нет сопоставимой истории по связанным инструментам.':'Нет движения, которое одновременно подходит по периоду, территории и условиям роста.')
+  }
+  const e=s.eis
+  if(e){
+   add(b,'p','ЕИС · '+e.before+'/'+e.total_before+' → '+e.current+'/'+e.total_current+' · '+(e.delta_pp==null?'нет базы сравнения':(e.delta_pp>0?'+':'')+e.delta_pp+' п. п.')+' · дат во втором периоде '+e.days)
+   if(e.value){
+    const v=e.value,rub=x=>x==null?'нет данных':Number(x).toLocaleString('ru-RU')+' ₽'
+    add(b,'p','Стоимость контрактов · '+rub(v.before)+' → '+rub(v.current)+(v.change==null?'':' · '+pct(v.change)))
+    add(b,'small',v.detail)
+   }
+   add(b,'small',!e.rising?'Условия роста не выполнены':e.stable?'Рост сохраняется без любой одной новой отраслевой закупки':'Рост чувствителен к одной закупке')
+  }
+  for(const q of s.evidence.filter(q=>q.kind==='news')){add(b,'small',stages[q.stage]+' · '+q.date.slice(0,10));link(b,q.url,q.text);add(b,'blockquote',q.detail)}
+  if(s.ready){
+   const stagesHere=s.evidence.map(q=>q.stage)
+   if(stagesHere.includes('permit'))add(b,'p','Разрешение позволяет готовиться к работам. Проверьте сроки проекта и открыт ли отбор подрядчиков.')
+   if(stagesHere.includes('work'))add(b,'p','Работы могли уже распределить. Уточните следующие очереди и потребность в субподряде.')
+   if(stagesHere.includes('launch'))add(b,'p','После запуска возможны повторные закупки расходных материалов и сервис. Уточните, что предприятие заказывает на стороне.')
+   if(e?.rising)add(b,'p','Эти заказы уже распределены. Проверьте планы следующих закупок и готовность местных поставщиков участвовать.')
+   add(b,'p',s.question)
+  }
+  const proof=add(b,'details');add(proof,'summary','Доказательства и критерии подбора')
+  add(proof,'p','Основной ОКВЭД · '+s.codes.join(', '))
+  for(const q of e?.evidence||[]){const row=add(proof,'p');link(row,q.url,q.date.slice(0,10)+' · № '+q.notice+' · '+q.text)}
+  if(e?.previous_notices.length)add(proof,'small','Извещения первого периода · '+e.previous_notices.join(', '))
+  sources(proof,{markets:s.markets,evidence:s.evidence.filter(q=>!q.kind||q.kind==='chat')})
+  if(s.ready){
+   const list=add(b,'details');add(list,'summary','МСП после проверки ИНН · '+hits.length)
+   if(!hits.length)add(list,'p','Проверенных кандидатов пока нет. В рабочем режиме дождитесь маппера и обновления среза.')
+   for(const c of hits){add(list,'p',c.company+' · ИНН '+c.inn+' · ОКВЭД '+c.okved)}
+  }
+ }
+ if(!groups.length)add(p,'p','В этом срезе нет оснований для подбора МСП.')
+ p.append(watch)
+}
+if(showChats)document.title=document.querySelector('h1').textContent='Чаты и воронка по источникам'
+function chatView(p,c){
+ if(!c){add(p,'p','Ожидаем сбор обсуждений. Проверьте сервис early и параметр --publish-chats.');return}
+ add(p,'p','Накопленные результаты рабочей базы. Первые три числа относятся к публикациям, следующие три — к событиям. У одного события может быть несколько активных предложений.')
+ const table=add(add(p,'div',null,'scroll'),'table'),head=add(add(table,'thead'),'tr'),body=add(table,'tbody')
+ for(const h of ['Источник','В базе','Прошли','В очереди','Факты','Есть ИНН','Проверены','Триггеры'])add(head,'th',h)
+ for(const r of c.funnel||[]){
+  const tr=add(body,'tr'),name=add(tr,'td',r.source.replace(/^chat:/,''))
+  if(r.last_status)add(name,'small',r.last_status+(r.last_success?' · успех '+new Date(r.last_success).toLocaleString('ru-RU'):''),r.last_status==='failed'?'warn':'')
+  if(r.failure)add(name,'small',r.failure,'warn')
+  for(const k of ['total','passed','waiting','facts','mapped','validated','products'])add(tr,'td',r[k]??0)
+ }
+ add(p,'h2','Последний обход обсуждений')
+ const a=c.collected
+ add(p,'p','Добавлено '+(a.inserted||0)+' · обновлено '+(a.updated||0)+' · без изменений '+(a.unchanged||0)+' · прошли фильтр '+(a.passed||0))
+ add(p,'h2','Сообщения после фильтра')
+ add(p,'small','До 100 последних строк. Соседние реплики требуют проверки связи с компанией. После разбора дождитесь следующего рабочего цикла и обновления среза.')
+ if(!c.cases.length)add(p,'article','Пока ни одно сообщение не прошло фильтр. Ниже можно проверить примеры отсева.')
+ for(const r of c.cases){
+  const box=add(p,'article')
+  link(box,r.url,r.title)
+  add(box,'small',r.source+' · '+new Date(r.published).toLocaleString('ru-RU')+' · '+r.keywords)
+  add(box,'p',r.body)
+  if(r.parse_error)add(box,'p',r.parse_error,'warn')
+  if(!r.event_type){add(box,'small',r.status==='parsed'?'Модель не выделила события':r.status);continue}
+  add(box,'strong',r.event_type+' · '+(r.subject||'Компания неизвестна'))
+  add(box,'blockquote',r.quote)
+  if(r.object)add(box,'blockquote',r.object)
+  add(box,'small',[r.map_status,r.inn,r.decision,r.warning].filter(Boolean).join(' · '))
+  if(r.reason){let reason=r.reason;try{reason=JSON.parse(reason).reason_text||reason}catch{}add(box,'p',reason)}
+  for(const product of r.products)add(box,'strong',product)
+ }
+ const details=add(p,'details');details.open=!!document.querySelector('#report details[data-rejected][open]')
+ details.dataset.rejected='';add(details,'summary','Примеры отсева · последние 15 сообщений')
+ for(const r of c.rejected||[]){link(details,r.url,r.title);add(details,'p',r.body);add(details,'small',r.keywords)}
+}
+async function refresh(){
+ try{
+ const r=await fetch(archive?'/demand-history.json':'/early.json',{cache:'no-store'});if(!r.ok)throw Error()
+ const d=await r.json();if(archive&&!d.regional){el("status").textContent="Нет архива. Запустите engine.demand_replay по инструкции README.";return}if(d.scope!=="RU"){el("status").textContent="Ожидаем российский срез.";return}if(!d.at){el('status').textContent='Ожидаем первый сбор. Проверьте docker compose logs early.';return}
+ const stale=Date.now()-Date.parse(d.at)>3600000
+ el('status').textContent='Срез от '+new Date(d.at).toLocaleString('ru-RU')+(stale?' · Устарел, проверьте сервис early':'')+' · Ошибок источников и расчёта '+d.errors.length
+ if(archive)el("status").textContent="Исторический расчёт на "+d.regional.as_of+" · отдельно от рабочего потока"
+ const revision=d.at+String(d.export_revision||0)
+ if(showDemand&&lastReport===revision&&!archive)return
+ const p=document.createDocumentFragment()
+ if(d.errors.length){const box=add(p,'details');add(box,'summary','Неполное покрытие · подробности','warn');for(const e of d.errors)add(box,'p',e)}
+ if(showChats){chatView(p,d.chats);el('report').replaceChildren(p);return}
+ if(showDemand){demandView(p,d);lastReport=revision;el('report').replaceChildren(p);return}
+ add(p,'p','Региональные наблюдения и проверенные компании доступны в разделе «Компании и гипотезы».')
+ add(p,'h2','Отрасли для проверки')
+ add(p,'p','Для отраслевого бонуса в рейтинге подтверждённых событий нужны рост российского рыночного показателя от 3% за 6–8 дней и сообщение о деловой активности. Цены могут расти из-за перебоев поставок, курса или изменения условий поставки. Географию и спрос нужно проверить у компании.')
+ if(!d.sectors.some(s=>s.bonus))add(p,'article','В этом срезе совпадений двух условий нет. Отраслевой бонус равен нулю.')
+ for(const s of d.sectors){
+ const box=add(p,'article');add(box,'h3',s.name+' · '+(s.bonus?'гипотеза, +'+s.bonus+' баллов':'наблюдение без бонуса'))
+ add(box,'small','Основной ОКВЭД '+s.codes.join(', '))
+ for(const m of s.markets)add(box,'p',m.name+' '+pct(m.change))
+ for(const m of s.context||[])add(box,'small',m.name+' · '+m.last+' '+m.currency+' · '+m.end+' · для справки')
+ for(const h of s.evidence){add(box,'blockquote',h.text);link(box,h.url,'Проверить сообщение · '+h.date.slice(0,10))}
+ add(box,'p',s.question)
+ if(s.bonus){add(box,'b','Примеры МСП из реестра для проверки отрасли');for(const c of d.prospects?.[s.name]||[])add(box,'p',c.name+' · '+c.inn+' · регион '+c.region+' · '+c.okved)}
+ }
+ add(p,'h2','Рейтинг для проверки менеджером')
+ add(p,'small','Активные продуктовые события рабочего потока. К базовым баллам добавляется один максимальный отраслевой бонус. Вероятность сделки по этим баллам неизвестна.')
+ if(!d.ranking?.length)add(p,'p',d.ranking?'Пока нет компаний с подходящими подтверждёнными событиями.':'Расчёт недоступен.')
+ for(const c of d.ranking||[])add(p,'article',c.company+' · '+c.inn+' · '+c.base.toFixed(2)+' + '+c.bonus+' = '+c.score.toFixed(2))
+ add(p,'h2','Российский рынок · '+d.markets.length+' показателей')
+ add(p,'small','Процент рядом с ценой показывает изменение за 6–8 дней. Сравниваем одинаковые марки и сроки контрактов. Прайсы отдельных поставщиков и месячные индексы служат для проверки гипотез.')
+ for(const source of new Set(d.markets.map(m=>m.source))){
+ const list=d.markets.filter(m=>m.source===source)
+ const group=add(p,'details');group.open=list.length<=5
+ add(group,'summary',source+' · '+list.length)
+ const grid=add(group,'div',null,'grid')
+ for(const m of list){
+ const box=add(grid,'article');link(box,m.url,m.name)
+ add(box,'p',m.last.toLocaleString('ru-RU')+' '+m.currency)
+ if(m.fresh){add(box,'strong',pct(m.change));add(box,'small',m.start+' — '+m.end+' · было '+m.first)}
+ else add(box,'small',m.end+(m.eligible?' · ждём сопоставимую цену':''))
+ if(m.turnover)volume(box,m.turnover)
+ add(box,'small',m.detail)
+ if(!m.eligible)add(box,'small','Справочно, без баллов')
+ }}
+ add(p,'h2','Обсуждения российских площадок')
+ for(const [site,n] of Object.entries(d.coverage||{}))add(p,'small',site+' · найдено веток '+n+' · прочитано сообщений '+d.messages[site])
+ add(p,'small','Отобрано '+d.threads.length+' из '+d.examined+' найденных веток. Сравниваем последние 48 часов с предыдущими 48. Авторство и связь с конкретной компанией требуют проверки.')
+ for(const t of d.threads){const box=add(p,'article');link(box,t.url,t.title);add(box,'small',t.site+' · за неделю '+t.week+' · динамика '+t.previous+' → '+t.recent+' · содержательных совпадений '+t.hints.length)}
+ el('report').replaceChildren(p)
+ }catch{el('status').textContent='Ошибка обновления. Проверьте соединение.'}
+}
+refresh();if(!archive)setInterval(refresh,60000)
+</script></html>

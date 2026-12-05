@@ -1,4 +1,5 @@
 import logging
+import os
 import re
 from datetime import datetime, timedelta, timezone
 
@@ -56,16 +57,58 @@ def extract(text, rules):
             }
 
 
-def run(db, rules, progress=None, *, now=None):
+def indexed_contract(row):
+    from .demand import META
+    ref = row["case_ref"] or ""
+    match = re.fullmatch(r"(?:test:)?eis:contract:([0-9]+)", ref)
+    if not match or row["url"].split("#")[0] != (
+        "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber="
+        + match[1]
+    ):
+        return None
+    quote = row["body"].split(META,1)[0]
+    supplier = re.fullmatch(
+        r"Поставщик \(ИНН ([0-9]{10}|[0-9]{12})\) заключил контракт на [0-9]+(?:[.,][0-9]+)? руб\.",
+        quote,
+    )
+    if not supplier:
+        return None
+    amount, weight, basis, warning = score("contract", quote)
+    return {
+        "event_type": "contract",
+        "subject": "",
+        "claimed_inn": supplier[1],
+        "object": "Контракт № " + match[1],
+        "quote": quote,
+        "sector": "",
+        "amount_rub": amount,
+        "weight": weight,
+        "basis": basis,
+        "warning": warning,
+    }
+
+
+def run(db, rules, progress=None, *, now=None, limit=None):
     from .llm import ModelError, ProviderUnavailable, infer
 
     def current_time():
         return now or datetime.now(timezone.utc)
 
     started = current_time()
+    # Structured contracts have all required fields even during provider outages.
+    if "contract" in rules:
+        with db.transaction():
+            for row in db.execute(
+                """SELECT * FROM news WHERE status='accepted'
+                   AND (case_ref LIKE 'eis:contract:%' OR case_ref LIKE 'test:eis:contract:%')
+                   ORDER BY id FOR UPDATE SKIP LOCKED"""
+            ).fetchall():
+                event = indexed_contract(row)
+                if event:
+                    save_events(db, row, [event])
     paused = db.execute(
         """SELECT max(parse_after) AS until FROM news
-           WHERE status='accepted' AND starts_with(parse_error, %s) AND parse_after > %s""",
+           WHERE status IN ('accepted','chat_pending') AND starts_with(parse_error, %s) AND parse_after > %s""",
         (PROVIDER_PREFIX, started),
     ).fetchone()["until"]
     if paused:
@@ -75,9 +118,10 @@ def run(db, rules, progress=None, *, now=None):
     failures = 0
     queue = db.execute(
         """SELECT id,title FROM news
-           WHERE status='accepted' AND (parse_after IS NULL OR parse_after <= %s)
-           ORDER BY parse_after NULLS FIRST, id""",
-        (started,),
+           WHERE status IN ('accepted','chat_pending') AND (parse_after IS NULL OR parse_after <= %s)
+             AND (%s OR NOT starts_with(source,'chat:'))
+           ORDER BY parse_after NULLS FIRST, id LIMIT %s""",
+        (started, bool(os.getenv("LLM_URL")), limit),
     ).fetchall()
     for index, item in enumerate(queue, 1):
         if progress:
@@ -85,7 +129,7 @@ def run(db, rules, progress=None, *, now=None):
         try:
             with db.transaction():
                 row = db.execute(
-                    """SELECT * FROM news WHERE id=%s AND status='accepted'
+                    """SELECT * FROM news WHERE id=%s AND status IN ('accepted','chat_pending')
                        AND (parse_after IS NULL OR parse_after <= %s)
                        FOR UPDATE SKIP LOCKED""",
                     (item["id"], started),
@@ -93,7 +137,16 @@ def run(db, rules, progress=None, *, now=None):
                 if not row:
                     continue
                 try:
-                    process(db, row, rules, infer)
+                    if row["source"].startswith("chat:"):
+                        from . import chats
+
+                        save_events(
+                            db,
+                            row,
+                            list(chats.infer(row, chats.neighbors(db, row), rules)),
+                        )
+                    else:
+                        process(db, row, rules, infer)
                 except ProviderUnavailable as exc:
                     delay = max(PROVIDER_RETRY, timedelta(seconds=exc.retry_after))
                     deadline = current_time() + delay
@@ -142,6 +195,10 @@ def run(db, rules, progress=None, *, now=None):
 def process(db, row, rules, infer):
     # Validate the whole answer before writing any events.
     events = list(infer(row["title"] + "\n" + row["body"], rules))
+    save_events(db, row, events)
+
+
+def save_events(db, row, events):
     for event in events:
         db.execute(
             """INSERT INTO events(news_id,event_type,subject,object,quote,claimed_inn,

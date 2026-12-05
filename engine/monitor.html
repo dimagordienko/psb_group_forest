@@ -1,7 +1,7 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ПСБ · Мониторинг событий</title>
 <link rel="stylesheet" href="/cabinet.css">
-<body class="admin"><aside><div class="brand"><i aria-hidden="true"></i>ПСБ</div><nav aria-label="Разделы мониторинга"><a id="live-tab" href="/admin">Рабочие запуски</a><a id="history-tab" href="/admin?view=history">История РБК</a><a id="eis-tab" href="/admin?view=eis">Контракты ЕИС</a></nav><footer><a href="/client">Кабинет клиента ↗</a></footer></aside><main><header class="mast"><div><div class="role">Кабинет администратора</div><h1 id="page-title">Обработка новостей</h1></div><label>История запусков<select id="runs" aria-label="История запусков"></select></label></header><span id="connection">Подключение…</span>
+<body class="admin"><aside><div class="brand"><i aria-hidden="true"></i>ПСБ</div><nav aria-label="Разделы мониторинга"><a id="live-tab" href="/admin">Рабочие запуски</a><a id="history-tab" href="/admin?view=history">История РБК</a><a id="eis-tab" href="/admin?view=eis">Контракты ЕИС</a><a href="/early?view=chats">Чаты и воронка</a><a href="/early">Ранние сигналы</a><a href="/early?view=demand">Компании и гипотезы</a><a href="/early?view=demand-history">Спрос за месяц</a></nav><footer><a href="/client">Кабинет клиента ↗</a></footer></aside><main><header class="mast"><div><div class="role">Кабинет администратора</div><h1 id="page-title">Обработка новостей</h1></div><label>История запусков<select id="runs" aria-label="История запусков"></select></label></header><span id="connection">Подключение…</span>
 <p id="clock"></p><div id="issues"></div><div class="cards" id="cards"></div><p id="funnel"></p>
 <div class="grid"><section><h2>Этапы запуска</h2><div id="steps"></div></section>
 <section><h2>Публикации запуска</h2>
@@ -13,9 +13,9 @@ const stages={collect:'Сборщик',filter:'Фильтр',parse:'Парсер
 const states={ok:'Готово',warning:'Есть ошибки',error:'Ошибка',running:'В работе',wait:'Ожидает'}
 const badge=(s,t)=>'<span class="tag '+s+'">'+esc(t)+'</span>',stamp=t=>new Date(t*1000).toLocaleString('ru-RU')
 const params=new URLSearchParams(location.search)
-const headings={live:'Обработка новостей',history:'Разбор истории РБК',eis:'Контракты ЕИС за неделю'}
+const headings={live:'Обработка новостей',history:'Разбор истории РБК',eis:'История контрактов ЕИС'}
 const requested=params.get('view'),view=['history','eis'].includes(requested)?requested:'live'
-const category=r=>r.folder.startsWith('eis-week-')?'eis':r.folder.startsWith('rbc-history-')?'history':'live'
+const category=r=>/^eis-(week|month)-/.test(r.folder)?'eis':r.folder.startsWith('rbc-history-')?'history':'live'
 el(view+'-tab').setAttribute('aria-current','page')
 el('page-title').textContent=headings[view]
 let data,selected=params.get('run')||'',signature=''
@@ -35,7 +35,7 @@ function list(){
  (n.status==='parse_failed'?'<p>Повторные попытки исчерпаны.</p>':'')+
  (n.parse_error?'<p>'+esc(n.parse_error)+(n.parse_after?'<br>Повтор не раньше '+esc(new Date(n.parse_after).toLocaleString('ru-RU')):'')+'</p>':'')+
  (d==='pass'&&n.status==='parsed'&&!n.events.length?'<p>Парсер не выделил событий.</p>':'')+
- n.events.map(e=>'<p><b>'+esc(e.event_type)+'</b> · '+esc(e.quote)+'<br>Маппер · '+esc(e.map_status)+' · ИНН '+esc(e.inn||'—')+'<br>Проверка · '+esc(e.reason||'ожидается')+'<br>'+e.products.map(esc).join('<br>')+'</p>').join('')+'</details>'
+ n.events.map(e=>'<p><b>'+esc(e.event_type)+'</b> · '+esc(e.quote)+(e.object?'<br>'+esc(e.object):'')+(e.warning?'<br>'+esc(e.warning):'')+'<br>Маппер · '+esc(e.subject||'')+' · '+esc(e.map_status)+' · ИНН '+esc(e.inn||'—')+'<br>Проверка · '+esc(e.reason||'ожидается')+'<br>'+e.products.map(esc).join('<br>')+'</p>').join('')+'</details>'
  }).join('')
 }
 function draw(){
@@ -47,7 +47,10 @@ function draw(){
   ['Сопоставлены',n.filter(x=>x.events.some(e=>e.map_status==='mapped')).length],
   ['Подтверждены',n.filter(x=>x.events.some(e=>e.is_valid===1)).length],
   ['С триггерами',n.filter(x=>x.events.some(e=>e.products.length)).length]]
- el('funnel').textContent=(n.length?'Доля от '+n.length+' импортированных контрактов: '+counts.map(([t,v])=>t+' '+v+'/'+n.length+' ('+new Intl.NumberFormat('ru-RU',{style:'percent',maximumFractionDigits:1}).format(v/n.length)+')').join(' · '):'')
+  const c=data.coverage
+  const companies=new Set(n.flatMap(x=>x.events.filter(e=>e.products.length&&e.inn).map(e=>e.inn))).size
+  const note=c?'Месячная выборка СпросРадара по данным ЕИС · '+c.start+' — '+c.end+' по дате подписания. Проверено извещений '+c.notices+', найдено записей контрактов '+c.raw_contracts+', отобрано '+c.imported+', поставщиков '+c.suppliers+', дней с контрактами '+Object.keys(c.days).length+' из 30. Доверие включено только для архивного сценария. Выборка не даёт оценки объёма всей ЕИС. ':''
+  el('funnel').textContent=note+(n.length?'Доля от '+n.length+' импортированных контрактов: '+counts.map(([t,v])=>t+' '+v+'/'+n.length+' ('+new Intl.NumberFormat('ru-RU',{style:'percent',maximumFractionDigits:1}).format(v/n.length)+')').join(' · ')+' · Уникальных компаний с предложениями '+companies+' · Всего предложений '+n.reduce((sum,x)=>sum+x.events.reduce((a,e)=>a+e.products.length,0),0):'')
  }
  const expanded=new Set([...el('steps').querySelectorAll('details[open]')].map(item=>item.id))
  el('steps').innerHTML=Object.entries(stages).filter(([k])=>data.stage==='all'||k===data.stage).map(([k,title])=>{

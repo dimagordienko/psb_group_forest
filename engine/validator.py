@@ -4,6 +4,7 @@ from collections import defaultdict
 from datetime import timedelta
 from urllib.parse import urlsplit
 
+from . import regional
 from .collector import date
 
 PRIMARY_HOSTS = (
@@ -52,7 +53,9 @@ REASON_TEXT = {
 
 def _is_primary(event):
     host = urlsplit(event["url"]).hostname or ""
-    return any(host == domain or host.endswith("." + domain) for domain in PRIMARY_HOSTS)
+    return any(
+        host == domain or host.endswith("." + domain) for domain in PRIMARY_HOSTS
+    )
 
 
 def _fact_key(event):
@@ -72,12 +75,10 @@ def _cancelled(event):
 
 def _candidate_rank(event, cfg, now):
     checked_date = date(event.get("event_date") or event["published"])
-    fresh = checked_date is not None and timedelta(0) <= now - checked_date <= timedelta(
-        days=cfg["max_age_days"]
-    )
-    active = any(
-        company["active"] == "1" for company in json.loads(event["matches"])
-    )
+    fresh = checked_date is not None and timedelta(
+        0
+    ) <= now - checked_date <= timedelta(days=cfg["max_age_days"])
+    active = any(company["active"] == "1" for company in json.loads(event["matches"]))
     return (
         not _is_primary(event),
         event["url"] in cfg["blocked_urls"],
@@ -125,9 +126,51 @@ def _reason(code, event, related, checked_date):
 
 
 def evaluate(events, cfg, now):
+    results = {}
     by_fact = defaultdict(list)
     cancelled_facts = set()
     for event in sorted(events, key=lambda item: item["id"]):
+        if event["event_type"] == regional.KIND or event["source"] == regional.SOURCE:
+            # The collector may insert a group while the mapper scans the registry.
+            # Leave it queued until the next mapping pass.
+            if (
+                event["source"] == regional.SOURCE
+                and event["event_type"] == regional.KIND
+                and event.get("news_status") == "parsed"
+                and event.get("map_status") == "pending"
+            ):
+                results[event["id"]] = {
+                    "status": "pending",
+                    "is_valid": None,
+                    "reason": json.dumps({
+                        "reason_code": "awaiting_mapping",
+                        "reason_text": "Гипотеза ожидает сверки с реестром МСП.",
+                        "evidence": {},
+                    }, ensure_ascii=False),
+                    "approved": [],
+                }
+                continue
+            active = regional.eligible(event, now, cfg["blocked_urls"])
+            reason = {
+                "reason_code": "regional_demand" if active else "inactive_hypothesis",
+                "reason_text": (
+                    "Проверить спрос. Регион и основной ОКВЭД соответствуют гипотезе. Заказ компании не подтверждён."
+                    if active
+                    else "Гипотеза отозвана либо не прошла проверку источников, срока или реестра."
+                ),
+                "evidence": {
+                    "inn": event.get("inn"),
+                    "map_status": event.get("map_status"),
+                    "signal": json.loads(event["object"]) if active else None,
+                },
+            }
+            results[event["id"]] = {
+                "status": "hypothesis" if active else "rejected",
+                "is_valid": None if active else 0,
+                "reason": json.dumps(reason, ensure_ascii=False),
+                "approved": [],
+            }
+            continue
         key = _fact_key(event)
         by_fact[key].append(event)
         trusted = (
@@ -147,9 +190,7 @@ def evaluate(events, cfg, now):
     for key, group in by_fact.items():
         if not key[2] or key in cancelled_facts:
             continue
-        eligible = [
-            event for event in group if event["url"] not in cfg["blocked_urls"]
-        ]
+        eligible = [event for event in group if event["url"] not in cfg["blocked_urls"]]
         if not eligible:
             continue
         primary = [event for event in eligible if _is_primary(event)]
@@ -167,7 +208,6 @@ def evaluate(events, cfg, now):
             key=lambda event: _candidate_rank(event, cfg, now),
         )
 
-    results = {}
     for key, group in by_fact.items():
         ordered = sorted(
             group,
@@ -254,7 +294,11 @@ def evaluate(events, cfg, now):
             )
             results[event["id"]] = {
                 "status": status,
-                "is_valid": 1 if status == "validated" else None if manual_review else 0,
+                "is_valid": 1
+                if status == "validated"
+                else None
+                if manual_review
+                else 0,
                 "reason": _reason(reason_code, event, group, checked_date),
                 "approved": active if status == "validated" else [],
             }
@@ -263,7 +307,7 @@ def evaluate(events, cfg, now):
 
 def run(db, cfg, now):
     events = db.execute(
-        """SELECT e.*,n.source,n.url,n.published,n.case_ref
+        """SELECT e.*,n.source,n.url,n.published,n.case_ref,n.status AS news_status
            FROM events e JOIN news n ON n.id=e.news_id"""
     ).fetchall()
     results = evaluate(events, cfg, now)

@@ -1,16 +1,43 @@
 {
- "feeds": [
-  {"name":"rbc","adapter":"rbc","url":"https://rssexport.rbc.ru/rbcnews/news/30/full.rss"},
-  {"name":"ria","adapter":"ria","url":"https://ria.ru/export/rss2/archive/index.xml","full_text":true},
-  {"name":"e1","adapter":"regional","url":"https://www.e1.ru/rss-feeds/rss.xml"},
-  {"name":"63ru","adapter":"regional","url":"https://63.ru/rss-feeds/rss.xml"},
-  {"name":"vacancies","adapter":"vacancies","url":"https://opendata.trudvsem.ru/api/v1/vacancies/region/6600000000000?limit=100","max_pages":20}
- ],
- "trusted_sources": [],
- "confirmed_urls": [],
- "blocked_urls": [],
- "max_age_days": 30,
- "interval_seconds": 300,
- "registry_auto_update": false,
- "registry_check_seconds": 86400
+  "feeds": [
+    {
+      "name": "rbc",
+      "adapter": "rbc",
+      "url": "https://rssexport.rbc.ru/rbcnews/news/30/full.rss"
+    },
+    {
+      "name": "business-online",
+      "adapter": "rss",
+      "url": "https://www.business-gazeta.ru/rss.xml"
+    },
+    {
+      "name": "volga-news-business",
+      "adapter": "rss",
+      "url": "https://volga.news/rss1/google/7/economics/index.xml"
+    },
+    {"name": "kommersant-business", "adapter": "rss", "url": "https://www.kommersant.ru/rss/section-business.xml"},
+    {"name": "agroinvestor", "adapter": "rss", "url": "https://www.agroinvestor.ru/feed/public-agronews.xml"},
+    {"name": "dp-spb", "adapter": "rss", "url": "https://www.dp.ru/news.rss"},
+    {"name": "business-class-perm", "adapter": "rss", "url": "https://www.business-class.su/rss"},
+    {"name": "kommersant-ural", "adapter": "rss", "url": "https://www.kommersant.ru/rss/regions/ekaterinburg_all.xml"},
+    {"name": "kommersant-chelyabinsk", "adapter": "rss", "url": "https://www.kommersant.ru/rss/regions/chelyabinsk_all.xml"},
+    {"name": "kommersant-izhevsk", "adapter": "rss", "url": "https://www.kommersant.ru/rss/regions/izhevsk_all.xml"},
+    {"name": "oborot", "adapter": "rss", "url": "https://oborot.ru/feed/"},
+    {"name": "minpromtorg", "adapter": "rss", "url": "https://minpromtorg.gov.ru/rss/"},
+    {"name": "vedomosti-business", "adapter": "rss", "url": "https://www.vedomosti.ru/rss/rubric/business.xml"},
+    {
+      "name": "eis-gosplan",
+      "adapter": "eis_api",
+      "region": "50",
+      "lookback_hours": 168,
+      "max_pages": 3
+    }
+  ],
+  "trusted_sources": ["eis-gosplan"],
+  "confirmed_urls": [],
+  "blocked_urls": [],
+  "max_age_days": 30,
+  "interval_seconds": 300,
+  "registry_auto_update": false,
+  "registry_check_seconds": 86400
 }
