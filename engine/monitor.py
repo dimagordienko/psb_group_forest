@@ -293,6 +293,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/admin":
             body = Path(__file__).with_name("monitor.html").read_bytes()
             mime = "text/html"
+        elif path == "/cabinet.css":
+            body = Path(__file__).with_name("cabinet.css").read_bytes()
+            mime = "text/css"
         elif path in ("/", "/client"):
             body = Path(__file__).with_name("client.html").read_bytes()
             mime = "text/html"
