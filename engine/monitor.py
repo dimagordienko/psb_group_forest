@@ -78,6 +78,12 @@ def client_triggers(path):
             )
         result = []
         for row in reader:
+            validation_reason = row.get("validation_reason") or ""
+            if validation_reason.startswith("{"):
+                try:
+                    validation_reason = json.loads(validation_reason).get("reason_text", "")
+                except ValueError:
+                    pass
             score_details = explain_score(
                 {
                     "status": "validated",
@@ -95,12 +101,14 @@ def client_triggers(path):
                     "kind": row["kind"],
                     "product": row["product"],
                     "rationale": row["rationale"] or "",
+                    **{key: row.get(key) for key in ("id", "okved", "basis", "weight", "priority", "title", "keywords", "case_ref", "map_status")},
                     "quote": row["quote"],
                     "source": row["source"],
                     "url": public_url(row["url"]),
                     "published": row["published"] or "",
                     "score": score,
                     "significance": significance(score),
+                    "validation_reason": validation_reason,
                 }
             )
         return result

@@ -44,7 +44,13 @@ def run(db, folder, now=None):
                 "UPDATE triggers SET notified_at=CURRENT_TIMESTAMP WHERE id=%s",
                 (row["id"],),
             )
-    export(db, folder / "stream.csv", "SELECT * FROM stream ORDER BY id DESC")
+    export(
+        db, folder / "stream.csv",
+        """SELECT s.*, n.title, n.keywords, n.case_ref, e.reason AS validation_reason,
+                  e.map_status
+           FROM stream s JOIN events e ON e.id=s.event_id
+           JOIN news n ON n.id=e.news_id ORDER BY s.id DESC""",
+    )
     events = db.execute("""SELECT e.*, n.case_ref, n.url, n.published
                            FROM events e JOIN news n ON n.id=e.news_id
                            WHERE e.status='validated'""").fetchall()
