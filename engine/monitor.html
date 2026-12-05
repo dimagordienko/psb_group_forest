@@ -1,14 +1,51 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ПСБ · Мониторинг событий</title>
 <link rel="stylesheet" href="/cabinet.css">
-<body class="admin"><aside><div class="brand"><i aria-hidden="true"></i>ПСБ</div><nav aria-label="Разделы мониторинга"><a id="live-tab" href="/admin">Рабочие запуски</a><a id="history-tab" href="/admin?view=history">История РБК</a><a id="eis-tab" href="/admin?view=eis">Контракты ЕИС</a><a href="/early?view=chats">Чаты и воронка</a><a href="/early">Ранние сигналы</a><a href="/early?view=demand">Компании и гипотезы</a><a href="/early?view=demand-history">Спрос за месяц</a></nav><footer><a href="/client">Кабинет клиента ↗</a></footer></aside><main><header class="mast"><div><div class="role">Кабинет администратора</div><h1 id="page-title">Обработка новостей</h1></div><label>История запусков<select id="runs" aria-label="История запусков"></select></label></header><span id="connection">Подключение…</span>
+<body class="admin"><aside><div class="brand"><i aria-hidden="true"></i>ПСБ</div><nav aria-label="Разделы мониторинга"><a id="live-tab" href="/admin">Рабочие запуски</a><a id="stats-tab" href="/admin?view=stats">Статистика конвейера</a><a id="history-tab" href="/admin?view=history">История РБК</a><a id="eis-tab" href="/admin?view=eis">Контракты ЕИС</a><a href="/early?view=chats">Чаты и воронка</a><a href="/early">Ранние сигналы</a><a href="/early?view=demand">Компании и гипотезы</a><a href="/early?view=demand-history">Спрос за месяц</a></nav><footer><a href="/client">Кабинет клиента ↗</a></footer></aside><main><div id="monitor-view"><header class="mast"><div><div class="role">Кабинет администратора</div><h1 id="page-title">Обработка новостей</h1></div><label>История запусков<select id="runs" aria-label="История запусков"></select></label></header><span id="connection">Подключение…</span>
 <p id="clock"></p><div id="issues"></div><div class="cards" id="cards"></div><p id="funnel"></p>
-<div class="grid"><section><h2>Этапы запуска</h2><div id="steps"></div></section>
+<div class="grid"><section><h2>Этапы запуска</h2><p id="run-duration"></p><div id="steps"></div></section>
 <section><h2>Публикации запуска</h2>
 <div class="bar"><input id="search" placeholder="Заголовок, ИНН, источник…" aria-label="Поиск"><select id="filter" aria-label="Отбор"><option value="all">Все публикации</option><option value="pass">Прошли фильтр</option><option value="reject">Отсеяны</option><option value="pending">Ждут решения</option><option value="mapped">Найдено юрлицо</option><option value="ambiguous">Несколько кандидатов</option><option value="invalid">Есть отклонённое событие</option><option value="signal">Есть сигнал</option></select></div>
-<p class="muted">Раскройте заголовок, чтобы увидеть ключевые слова, цитату, результат сопоставления и рекомендации.</p><div id="list"></div></section></div></main>
+<p class="muted">Раскройте заголовок, чтобы увидеть ключевые слова, цитату, результат сопоставления и рекомендации.</p><div id="list"></div></section></div></div>
+<section id="stats-view" hidden>
+<header class="stats-header"><div><div class="role">Панель разработчика</div><h1>Статистика конвейера</h1></div><div class="stats-actions">
+<label>Источник данных<select id="stats-dataset"><option value="live">Рабочий поток</option><option value="demo">Демоданные</option></select></label>
+<div class="segments" id="stats-period"><button data-period="24h">24 часа</button><button data-period="7d">7 дней</button><button class="active" data-period="30d">30 дней</button><button data-period="all">Всё время</button></div>
+<button id="stats-refresh" class="button primary">Обновить</button><button id="stats-csv" class="button secondary" disabled>Экспорт CSV</button><button id="stats-json" class="button secondary" disabled>Скачать JSON</button>
+<label class="auto-toggle"><input id="stats-auto" type="checkbox" checked> Авто</label></div></header>
+<p class="stats-note">Воронка показывает текущий статус публикаций, собранных за выбранный период. Счётчики источников и дубликатов накопительные.</p>
+<div id="stats-updated" class="stats-updated" role="status"></div>
+<div id="stats-loading" class="skeleton-grid"><div></div><div></div><div></div><div></div></div>
+<div id="stats-error" class="load-error" role="alert" hidden><span id="stats-message">Не удалось загрузить статистику.</span><button id="stats-retry" class="button secondary">Повторить</button></div>
+<div id="stats-content" hidden>
+<div class="outcomes-pair">
+<section class="stats-section outcome-card"><h2 id="news-cohort-title">Новости рабочего потока</h2><p class="chart-caption">Только выбранный поток за период по дате поступления в БД. Архивные прогоны показаны отдельно. Каждая публикация учитывается один раз, даже если дала несколько продуктов.</p><div id="news-outcomes"></div></section>
+<section id="rbc-cohort" class="stats-section outcome-card" hidden><h2>Архив РБК после проверки</h2><p class="chart-caption">Все публикации последнего полного прогона с проверенными источниками. Один материал с несколькими продуктами считается один раз.</p><div id="rbc-outcomes"></div><a id="rbc-run-link" hidden>Открыть публикации с сигналом →</a></section>
+<section class="stats-section outcome-card"><h2>Контракты ЕИС</h2><p id="eis-cohort" class="chart-caption"></p><div id="eis-outcomes"></div></section>
+</div>
+<section class="stats-section"><h2>Совпадения каналов спроса</h2><p class="chart-caption">Связка — два или более разных каналов в одном готовом региональном сигнале. Ниже показан вклад каждого канала в последнем рабочем и архивном срезах.</p><div class="links-grid" id="admin-links"></div></section>
+<details class="tech-details"><summary>Подробные метрики и журналы</summary>
+<section class="stats-section"><h2>Сводка</h2><div id="summary-cards" class="summary-cards"></div></section>
+<section class="stats-section"><h2>Время обработки</h2>
+<p>От поступления в базу до первого решения, включая очередь. Для событий с предложением отдельно измеряем время от одобрения до сохранения в ленте кабинета. Период выбирается по поступлению записи. Прочерк означает отсутствие замера.</p>
+<div id="timing-summary" class="data-table"></div>
+<details><summary>Последние 100 записей с начала измерений за выбранный период</summary><div id="timing-records" class="data-table"></div></details></section>
+<section class="stats-section"><h2>Воронка пайплайна</h2><div id="stats-funnel" class="funnel"></div></section>
+<div class="stats-grid">
+<section class="stats-section"><h2>Причины отказов</h2><div id="rejections" class="data-table"></div></section>
+<section class="stats-section"><h2>Источники</h2><div id="sources" class="data-table"></div></section>
+<section class="stats-section"><h2>События и триггеры</h2><div id="event-types" class="bars"></div><div id="trigger-types" class="bars"></div></section>
+<section class="stats-section"><h2>Топ компаний</h2><div id="top-companies" class="data-table"></div></section>
+<section class="stats-section"><h2>История запусков</h2><div id="stats-runs" class="data-table"></div></section>
+<section class="stats-section"><h2>Качество и надёжность</h2><div id="quality" class="quality"></div></section>
+<section class="stats-section"><h2>Покрытие компаний</h2><div id="coverage" class="quality"></div></section>
+<section class="stats-section"><h2>Последние ошибки</h2><div id="errors" class="data-table"></div></section>
+</div></details></div>
+</section>
+</main>
 <script>
 const el=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+function initMonitor(){
 const stages={collect:'Сборщик',filter:'Фильтр',parse:'Парсер',map:'Маппер',validate:'Валидация',rules:'Правила',notify:'Уведомления'}
 const states={ok:'Готово',warning:'Есть ошибки',error:'Ошибка',running:'В работе',wait:'Ожидает'}
 const badge=(s,t)=>'<span class="tag '+s+'">'+esc(t)+'</span>',stamp=t=>new Date(t*1000).toLocaleString('ru-RU')
@@ -19,7 +56,15 @@ const category=r=>/^eis-(week|month)-/.test(r.folder)?'eis':r.folder.startsWith(
 el(view+'-tab').setAttribute('aria-current','page')
 el('page-title').textContent=headings[view]
 let data,selected=params.get('run')||'',signature=''
-if(['mapped','ambiguous'].includes(params.get('filter')))el('filter').value=params.get('filter')
+let timings=new Map()
+const seconds=v=>v==null?'—':v.toLocaleString('ru-RU',{maximumFractionDigits:3})+' с'
+function timingText(row){
+ if(!row)return ''
+ if(row.measurements.length)return row.measurements.map(m=>'<p>От поступления до первого решения'+(m.event_id?' по событию №'+m.event_id:'')+' · '+seconds(m.decision)+(m.review==null?'':' · '+(m.reviewing?'Ожидает проверки':'Ожидание проверки')+' '+seconds(m.review))+(m.delivery==null?'':' · От одобрения до кабинета '+seconds(m.delivery))+'</p>').join('')
+ const range=w=>seconds(w.min_seconds)+' – '+seconds(w.max_seconds)
+ return row.decision_window?'<p>Оценка по границам этапов · До решения '+range(row.decision_window)+(row.decision_to_cabinet?' · До кабинета после решения '+range(row.decision_to_cabinet):'')+'</p>':''
+}
+if(['mapped','ambiguous','signal'].includes(params.get('filter')))el('filter').value=params.get('filter')
 function decision(n){return (n.passed??Boolean(n.keywords))?'pass':n.status==='parsed'?'reject':'pending'}
 function list(){
  if(!data)return
@@ -29,7 +74,7 @@ function list(){
  el('list').innerHTML=(data.news.length?'<small>Показано '+rows.length+' из '+data.news.length+'</small>':'<p class="muted">В этом проходе очередь пуста. Число полученных записей и повторов видно у сборщика.</p>')+rows.map(n=>{
  const d=decision(n),id='n'+n.id
  return '<details id="'+id+'" '+(open.has(id)?'open':'')+'><summary>'+esc(n.title)+'<br><small>'+esc(n.source)+' · </small>'+badge(d==='pass'?'ok':'',({pass:'Прошла',reject:'Отсеяна',pending:'Ожидает'})[d])+' '+badge('',n.events.length+' событий')+'</summary>'+
- (n.url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(n.url)+'">Источник</a> · ':'')+
+ timingText(timings.get(n.id))+(n.url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(n.url)+'">Источник</a> · ':'')+
  (view!=='live'&&n.published?esc(new Date(n.published).toLocaleDateString('ru-RU'))+' · ':'')+
  esc(n.status)+' · '+esc(n.keywords|| (d==='reject'?'Нет ключевых слов':'Нет совпадений в записи'))+
  (n.status==='accepted'?'<p>Ожидает разбора или повторной попытки.</p>':'')+
@@ -40,6 +85,9 @@ function list(){
  }).join('')
 }
 function draw(){
+ const total=data.end&&data.end-data.start
+ const longest=data.steps.filter(s=>s.end>=s.start).sort((a,b)=>(b.end-b.start)-(a.end-a.start))[0]
+ el('run-duration').textContent=total>0?'Весь проход '+seconds(total)+(longest?' · '+stages[longest.name]+' занял '+((longest.end-longest.start)*100/total).toFixed(1)+'% времени':''):'Итоговое время появится после завершения'
  const n=data.news,passed=n.filter(x=>decision(x)==='pass').length,rejected=n.filter(x=>decision(x)==='reject').length
  el('cards').innerHTML=[['В подборке',n.length],['Прошли фильтр',passed],['Отсеяны',rejected],['Выделено событий',n.reduce((a,x)=>a+x.events.length,0)]].map(([t,v])=>'<div>'+t+'<strong>'+v+'</strong></div>').join('')
  el('issues').textContent=data.issues.join(' · ')
@@ -61,7 +109,7 @@ function draw(){
  el('steps').innerHTML=Object.entries(stages).filter(([k])=>data.stage==='all'||k===data.stage).map(([k,title])=>{
  const s=data.steps.find(x=>x.name===k)||{},state=s.state||'wait'
  const id='step-'+data.start+'-'+k
- return '<details class="step" id="'+esc(id)+'" '+(expanded.has(id)?'open':'')+'><summary>'+title+'</summary><div>'+badge(state,states[state])+'</div><small>'+esc(s.target)+' '+(s.end?' · '+(s.end-s.start).toFixed(2)+' с':'')+'</small><br>'+esc(s.result)+'</details>'
+ return '<details class="step" id="'+esc(id)+'" '+(expanded.has(id)?'open':'')+'><summary>'+title+(s.end>=s.start?' · '+seconds(s.end-s.start):'')+'</summary><div>'+badge(state,states[state])+'</div><small>'+esc(s.target)+'</small><br>'+esc(s.result)+'</details>'
  }).join('')
  list()
 }
@@ -75,7 +123,13 @@ async function poll(){
  if(!runs.length){el('connection').textContent='Ожидаем первый запуск';el('clock').textContent=view!=='live'?'Запустите загрузку по команде из README. Здесь появится разбор.':'';return}
  const current=runs.find(r=>r.id===selected)||runs.find(r=>r.folder==='live')||runs[0]
  const next=await get('/run/'+current.id),key=JSON.stringify(next)
- if(key!==signature){data=next;signature=key;draw()}
+ if(key!==signature){
+  data=next;signature=key;timings=new Map();draw()
+  if(next.news.length&&next.end)get('/timing/'+current.id).then(rows=>{
+   if(signature!==key)return
+   timings=new Map(rows.map(r=>[r.news_id,r]));list()
+  }).catch(()=>{})
+ }
  const left=Math.ceil(next.start+(next.interval||0)-Date.now()/1000)
  el('clock').textContent=current.folder+' · '+stamp(next.start)+' · '+states[next.state]+(next.interval?' · Интервал '+next.interval+' с'+(left>0?' · По плану через '+Math.floor(left/60)+' мин '+left%60+' с':''):' · Разовый запуск')
  el('connection').textContent='Обновлено '+new Date().toLocaleTimeString('ru-RU')
@@ -90,4 +144,13 @@ el('runs').onchange=e=>{
  poll()
 }
 el('search').oninput=list;el('filter').onchange=list;poll();setInterval(poll,2000)
-</script></html>
+}
+if(new URLSearchParams(location.search).get('view')==='stats'){
+  el('monitor-view').hidden=true
+  el('stats-view').hidden=false
+  el('stats-tab').setAttribute('aria-current','page')
+  document.title='ПСБ · Статистика конвейера'
+}else{
+  initMonitor()
+}
+</script><script src="/outcome-charts.js"></script><script src="/admin-stats.js"></script></html>

@@ -8,6 +8,7 @@ import os
 import time
 import uuid
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -19,6 +20,8 @@ from psycopg.rows import dict_row
 from . import client_history as history_store
 from .database import DatabaseConfigurationError, database_url, schema_for
 from .pipeline_stats import stats_payload
+from .processing_time import mean_first_decision, mean_full_cycle, records
+from .outcome_charts import channel_links, eis_outcomes, news_outcomes, rbc_reviewed_outcomes
 from .scoring import explain_score
 
 ROOT = Path(__file__).resolve().parents[1] / "runtime"
@@ -57,7 +60,9 @@ def stream_path(dataset, root=None):
 def significance(score):
     if score is None:
         return "unknown"
-    if score >= 75:
+    if score >= 140:
+        return "very_high"
+    if score >= 100:
         return "high"
     if score >= 50:
         return "medium"
@@ -91,11 +96,21 @@ def client_triggers(path):
         return result
 
 
-def client_row(row):
+def client_rating(row):
     score_details = explain_score(
         {"status": "validated", "event_type": row["event_type"], "quote": row["quote"]}
     )
     score = score_details["score"] if score_details else None
+    basis = ""
+    if score_details:
+        basis = f"База {score_details['base_weight']} × {score_details['amount_adjustment']:g} = {score:g}. "
+        if row["event_type"] in ("contract", "tender"):
+            basis += score_details["evidence"]["amount_basis"] + " "
+        basis += "Средняя от 50, высокая от 100, очень высокая от 140 баллов."
+    return {"score": score, "significance": significance(score), "rating_basis": basis}
+
+
+def client_row(row):
     url = public_url(row["url"])
     # A contract has one official number even when replay dates and wording differ.
     contract = url.startswith(
@@ -123,8 +138,7 @@ def client_row(row):
             )
         },
         "url": url,
-        "score": score,
-        "significance": significance(score),
+        **client_rating(row),
         "event_key": hashlib.sha256(json.dumps(identity).encode()).hexdigest(),
     }
 
@@ -455,6 +469,9 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     with history_store.connection(ROOT) as db:
                         data = history_store.feed(db, dataset)
+                    # History holds the original label. Apply today's scale consistently.
+                    for row in data:
+                        row.update(client_rating(row))
                 self.send_json(200, data)
             except FileNotFoundError:
                 self.send_json(503, {"error": "Пока нет данных активных триггеров"})
@@ -467,9 +484,48 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/client-notices.js":
             body = Path(__file__).with_name("client-notices.js").read_bytes()
             mime = "application/javascript"
-        elif path == "/client-stats.js":
-            body = Path(__file__).with_name("client-stats.js").read_bytes()
+        elif path in ("/admin-stats.js", "/client-analytics.js", "/outcome-charts.js"):
+            body = Path(__file__).with_name(path[1:]).read_bytes()
             mime = "application/javascript"
+        elif path == "/api/client/decision-time":
+            try:
+                with history_store.connection(ROOT) as db:
+                    now = datetime.now(timezone.utc)
+                    metric = {**mean_first_decision(db, now), **mean_full_cycle(db, now)}
+                self.send_json(200, metric)
+            except (DatabaseConfigurationError, psycopg.Error):
+                self.send_json(503, {"error": "Замеры времени временно недоступны"})
+            return
+        elif path == "/api/client/outcomes":
+            dataset = parse_qs(urlsplit(self.path).query).get("dataset", ["all"])[0]
+            if dataset not in ("all", "live", "archive", "demo"):
+                self.send_json(400, {"error": "Неизвестный набор данных"})
+                return
+            result = {}
+            if dataset in ("all", "live", "demo"):
+                scope = "demo" if dataset == "demo" else "live"
+                now = datetime.now(timezone.utc)
+                try:
+                    with psycopg.connect(database_url(), row_factory=dict_row) as db:
+                        db.execute("SET TRANSACTION READ ONLY")
+                        db.execute(sql.SQL("SET LOCAL search_path TO {}").format(
+                            sql.Identifier(schema_for(ROOT / scope))))
+                        result[scope] = news_outcomes(db, {"start": now - timedelta(days=30), "end": now})
+                except (psycopg.Error, DatabaseConfigurationError):
+                    result[scope] = None
+            if dataset in ("all", "archive"):
+                reviewed = rbc_reviewed_outcomes(ROOT)
+                result["rbc"] = reviewed["counts"] if reviewed else None
+                result["eis"] = eis_outcomes(ROOT)
+            self.send_json(200, result)
+            return
+        elif path == "/api/client/signal-links":
+            dataset = parse_qs(urlsplit(self.path).query).get("dataset", ["all"])[0]
+            if dataset not in ("live", "archive", "all", "demo"):
+                self.send_json(400, {"error": "Неизвестный набор данных"})
+            else:
+                self.send_json(200, channel_links(ROOT, dataset))
+            return
         elif path == "/api/stats":
             params = parse_qs(urlsplit(self.path).query)
             dataset = params.get("dataset", ["live"])[0]
@@ -482,6 +538,9 @@ class Handler(BaseHTTPRequestHandler):
                     schema = schema_for(ROOT / dataset)
                     db.execute(sql.SQL("SET LOCAL search_path TO {}").format(sql.Identifier(schema)))
                     data = stats_payload(db, params)
+                data["eis_outcomes"] = eis_outcomes(ROOT) if dataset == "live" else None
+                data["rbc_outcomes"] = rbc_reviewed_outcomes(ROOT) if dataset == "live" else None
+                data["channel_links"] = channel_links(ROOT, "all") if dataset == "live" else []
                 self.send_json(200, data)
             except ValueError as exc:
                 self.send_json(400, {"error": str(exc)})
@@ -527,6 +586,21 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/demand-history.json":
             report = ROOT / "demand-history.json"
             body = report.read_bytes() if report.exists() else b"{}"
+        elif path.startswith("/timing/"):
+            file = next((p for p in snapshots() if path == "/timing/" + p.name), None)
+            if not file:
+                self.send_error(404)
+                return
+            try:
+                with psycopg.connect(database_url(), row_factory=dict_row) as db:
+                    db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                    db.execute(sql.SQL("SET LOCAL search_path TO {}").format(
+                        sql.Identifier(schema_for(file.parents[1]))))
+                    result = records(db, json.loads(file.read_bytes()))
+                self.send_json(200, result)
+            except (OSError, ValueError, psycopg.Error, DatabaseConfigurationError):
+                self.send_json(503, {"error": "Нет замеров для этого запуска"})
+            return
         elif path == "/runs":
             body = json.dumps(
                 [{"id": p.name, "folder": p.parents[1].name} for p in snapshots()]

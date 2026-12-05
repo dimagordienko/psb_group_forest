@@ -1,6 +1,7 @@
 ;(() => {
   const byId = id => document.getElementById(id)
   const view = byId('stats-view')
+  if (view.hidden) return
   const number = new Intl.NumberFormat('ru-RU')
   const date = new Intl.DateTimeFormat('ru-RU', {
     timeZone: 'Europe/Moscow', dateStyle: 'medium', timeStyle: 'short',
@@ -39,6 +40,38 @@
   }
 
   function render(stats) {
+    const duration = value => value == null ? '—' : fmt(value) + ' с'
+    const labels = {
+      filter: 'До отсева фильтром', empty: 'До разбора без фактов', failure: 'До остановки разбора',
+      event: 'До первого решения по событию', delivery: 'От одобрения до кабинета',
+      waiting: 'Ожидают ручной проверки', review: 'Завершённое ожидание проверки',
+    }
+    const timing = stats.timing || {groups: {}, records: []}
+    table('timing-summary', ['Интервал', 'Замеров', 'Медиана', '95-й процентиль'],
+      Object.entries(timing.groups).map(([key, values]) => [
+        esc(labels[key] || key), fmt(values.count), duration(values.median), duration(values.p95),
+      ]))
+    table('timing-records', ['Поступление', 'Источник', 'Запись', 'До решения', 'Ручная проверка', 'От одобрения до кабинета'],
+      timing.records.map(r => [esc(timestamp(r.received)), esc(r.source),
+        esc(r.title) + (r.event_id ? ' · №' + r.event_id : ''), duration(r.decision),
+        duration(r.review) + (r.reviewing ? ' · ожидает' : ''), duration(r.delivery)]))
+    const demo = byId('stats-dataset').value === 'demo'
+    byId('news-cohort-title').textContent = demo ? 'Новости демопотока' : 'Новости рабочего потока'
+    outcomeCharts.distribution(byId('news-outcomes'), stats.news_outcomes)
+    byId('rbc-cohort').hidden = demo
+    if (!demo) {
+      const archive = stats.rbc_outcomes
+      outcomeCharts.distribution(byId('rbc-outcomes'), archive?.counts)
+      const link = byId('rbc-run-link')
+      link.hidden = !archive?.counts?.delivered
+      if (!link.hidden) link.href = '/admin?' + new URLSearchParams({view:'history', run:archive.run, filter:'signal'})
+    }
+    const archive = stats.eis_outcomes
+    byId('eis-cohort').textContent = archive ?
+      'Последний полный месячный архив · ' + archive.start + ' — ' + archive.end + '. Доли от импортированных контрактов.' :
+      'Архивная выборка отдельно от периода новостей.'
+    outcomeCharts.distribution(byId('eis-outcomes'), archive?.counts)
+    outcomeCharts.links(byId('admin-links'), stats.channel_links)
     byId('stats-updated').textContent = 'Данные обновлены ' + timestamp(stats.updated_at)
     byId('summary-cards').innerHTML = stats.summary.map(card =>
       '<article class="summary-card"><span>' + esc(card.label) + '</span><strong>' +
@@ -46,7 +79,7 @@
         'Нет сравнения за прошлый период' :
         (card.change > 0 ? '+' : '') + fmt(card.change) + '% к прошлому периоду') +
       '</small></article>').join('')
-    byId('funnel').innerHTML = stats.funnel.map(step =>
+    byId('stats-funnel').innerHTML = stats.funnel.map(step =>
       '<div class="funnel-step"><span>' + esc(step.label) + '</span><b>' +
       fmt(step.value) + '</b></div>').join('')
     table('rejections', ['Этап', 'Причина', 'Количество'],
@@ -61,7 +94,7 @@
     bars('trigger-types', 'Типы триггеров и рисков', stats.events.triggers)
     table('top-companies', ['Компания', 'ИНН', 'Сигналов'],
       stats.events.top_companies.map(row => [esc(row.company), esc(row.inn), fmt(row.n)]))
-    table('runs', ['ID', 'Старт', 'Длительность', 'Статус', 'Публикаций в базе', 'Ошибок', 'Модель'],
+    table('stats-runs', ['ID', 'Старт', 'Длительность', 'Статус', 'Публикаций в базе', 'Ошибок', 'Модель'],
       stats.runs.map(row => [
         '<details><summary>#' + esc(row.id) + '</summary>' + esc(row.stage_stats || '') + '</details>',
         esc(timestamp(row.started_at)), row.duration_ms == null ? '—' : fmt(row.duration_ms / 1000) + ' с',

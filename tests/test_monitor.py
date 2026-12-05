@@ -109,7 +109,7 @@ class ClientTriggersTests(unittest.TestCase):
 
         self.assertEqual(
             [(row["score"], row["significance"]) for row in rows],
-            [(35, "low"), (65, "medium"), (180, "high")],
+            [(35, "low"), (65, "medium"), (180, "very_high")],
         )
         self.assertEqual(rows[1]["kind"], "risk")
         self.assertEqual(rows[0]["url"], "https://news.example/article")
@@ -180,7 +180,11 @@ class ClientTriggersTests(unittest.TestCase):
             (49, "low"),
             (50, "medium"),
             (74, "medium"),
-            (75, "high"),
+            (75, "medium"),
+            (99.99, "medium"),
+            (100, "high"),
+            (139.99, "high"),
+            (140, "very_high"),
         ):
             with self.subTest(score=score):
                 self.assertEqual(significance(score), expected)

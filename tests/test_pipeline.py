@@ -55,6 +55,34 @@ class Pipeline(unittest.TestCase):
         self.assertIn("принадлежит", json.loads(rows[1][4])[0]["link_quote"])
         self.assertEqual(self.rows("select count(*) from triggers where active=1"), [(0,)])
 
+    def test_risks_reach_only_the_defendant_and_require_confirmation(self):
+        self.tick([
+            dict(self.items[0], title="ООО «Липа» подало иск к ООО «Север»."),
+            dict(self.items[1], title="Суд признал ООО «Липа» банкротом."),
+            dict(self.items[2], title="Суд признал ООО «Север» банкротом. Решение отменено."),
+            dict(self.items[3], title="ООО «Север» задолжало ФНС.", source="unknown"),
+        ])
+        self.assertEqual(self.rows(
+            "select event_type,kind,inn from triggers where active=1 order by event_type"
+        ), [("bankruptcy", "risk", "7700000023"),
+            ("lawsuit", "risk", "7700000016")])
+        self.assertEqual(self.rows("select count(*) from events where status='validated'"), [(2,)])
+
+    def test_risk_recheck_only_requeues_filtered_matches_once(self):
+        from engine.recheck_risks import recheck
+
+        self.tick([dict(self.items[0], title="Суд признал ООО «Липа» банкротом."),
+                   self.items[-1]])
+        policy = read(ROOT / "config/rules.yaml")
+        self.assertEqual(recheck(self.db, policy, True), {})
+        self.db.execute("UPDATE news SET title='Банк подал иск к ООО «Север».' WHERE url=%s",
+                        (self.items[-1]["url"],))
+        self.assertEqual(recheck(self.db, policy), {"demo": 1})
+        self.assertEqual(recheck(self.db, policy, True), {"demo": 1})
+        self.assertEqual(recheck(self.db, policy, True), {})
+        self.tick()
+        self.assertEqual(self.rows("select count(*) from triggers where kind='risk' and active=1"), [(2,)])
+
     def test_monitor_snapshot(self):
         self.tick(self.items)
         ranking = json.loads((self.folder / "ranking.json").read_text(encoding="utf8"))
@@ -76,6 +104,18 @@ class Pipeline(unittest.TestCase):
         self.db.execute("UPDATE news SET collected=%s", ("2026-12-04T00:00:00Z",))
         params = {"from": ["2026-12-04"], "to": ["2026-12-05"]}
         stats = stats_payload(self.db, params, now=self.now)
+        outcomes = stats["news_outcomes"]
+        self.assertEqual(sum(outcomes.values()), 11)
+        self.assertEqual(outcomes["filtered"], 1)
+        self.assertEqual(outcomes["delivered"], self.rows(
+            """SELECT count(DISTINCT news_id) FROM events e JOIN triggers t ON t.event_id=e.id
+               WHERE e.status='validated' AND t.active=1 AND t.notified_at IS NOT NULL"""
+        )[0][0])
+        self.assertLess(outcomes["delivered"], 8)  # Multiple products can share a publication.
+        self.db.execute("UPDATE triggers SET notified_at=NULL")
+        awaiting = stats_payload(self.db, params, now=self.now)["news_outcomes"]
+        self.assertNotIn("delivered", awaiting)
+        self.assertEqual(awaiting["pending"], outcomes.get("pending", 0) + outcomes["delivered"])
         self.assertEqual(json.loads(json.dumps(stats))["quality"]["duplicates"], 0)
         counts = {row["key"]: row["value"] for row in stats["summary"]}
         self.assertEqual((counts["collected"], counts["filtered"], counts["validated"]), (11, 10, 5))
@@ -88,6 +128,7 @@ class Pipeline(unittest.TestCase):
             now=self.now,
         )
         collected = later["summary"][0]
+        self.assertEqual(later["news_outcomes"], {})
         self.assertEqual((collected["value"], collected["change"]), (0, -100))
         self.assertEqual(
             self.rows("SELECT status, errors, collected, triggers FROM pipeline_runs"),
@@ -284,6 +325,10 @@ class Pipeline(unittest.TestCase):
 
     def test_all_rule_types(self):
         extra = [
+            "Банк подал иск к ООО «Север».",
+            "Банк подал заявление о банкротстве ООО «Север».",
+            "Суд ввёл наблюдение в отношении ООО «Север».",
+            "Суд признал ООО «Север» банкротом.",
             "ООО «Север» увеличило выручку за последний месяц.",
             "ООО «Север» закупило материалы для производства.",
             "ООО «Север» увеличило число вакансий.",

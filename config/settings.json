@@ -24,14 +24,7 @@
     {"name": "kommersant-izhevsk", "adapter": "rss", "url": "https://www.kommersant.ru/rss/regions/izhevsk_all.xml"},
     {"name": "oborot", "adapter": "rss", "url": "https://oborot.ru/feed/"},
     {"name": "minpromtorg", "adapter": "rss", "url": "https://minpromtorg.gov.ru/rss/"},
-    {"name": "vedomosti-business", "adapter": "rss", "url": "https://www.vedomosti.ru/rss/rubric/business.xml"},
-    {
-      "name": "eis-gosplan",
-      "adapter": "eis_api",
-      "region": "50",
-      "lookback_hours": 168,
-      "max_pages": 3
-    }
+    {"name": "vedomosti-business", "adapter": "rss", "url": "https://www.vedomosti.ru/rss/rubric/business.xml"}
   ],
   "trusted_sources": ["eis-gosplan"],
   "confirmed_urls": [],

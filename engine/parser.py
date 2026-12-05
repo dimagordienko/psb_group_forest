@@ -3,7 +3,7 @@ import os
 import re
 from datetime import datetime, timedelta, timezone
 
-from .mentions import REVERSAL, actor, excluded
+from .mentions import REVERSAL, actor, excluded, risk_warning
 from .scoring import score
 
 logger = logging.getLogger(__name__)
@@ -39,7 +39,8 @@ def extract(text, rules):
                 r"\b(?:опровержение|отрицает|ошибочно|фейк)\b", quote, re.IGNORECASE
             ):
                 warning = "uncertain"
-            if len(names) > 1 or len(inns) > 1 or (industry and len(codes) != 1):
+            directed_risk = rule.get("risk") and hit.groupdict().get("after")
+            if (len(names) > 1 and not directed_risk) or len(inns) > 1 or (industry and len(codes) != 1):
                 warning = "ambiguous_context"
             subject, claimed = actor(kind, quote, hit) if not industry else ("", "")
             if not subject and names and not industry:
@@ -64,6 +65,10 @@ def extract(text, rules):
                 warning = warning or "check_role"
             if inns and not claimed:
                 warning = "ambiguous_context"
+            if rule.get("risk"):
+                if hit.groupdict().get("review"):
+                    subject, claimed = actor(kind, quote, hit)
+                warning = warning or risk_warning(kind, quote, rule["pattern"], quote)
             yield {
                 "event_type": kind,
                 "quote": quote,
@@ -223,6 +228,12 @@ def process(db, row, rules, infer):
         if excluded(kind, event["quote"], text[:300]):
             continue
         if kind in ("contract", "tender") and REVERSAL.search(text):
+            event["warning"] = event["warning"] or "uncertain"
+        if rules[kind].get("risk") and re.search(
+            r"\b(?:отменил[аи]? решение|решение отменено|дело прекращено|"
+            r"иск отозван|задолженность погашена|долг погашен|производство прекращено)\b",
+            text, re.I,
+        ):
             event["warning"] = event["warning"] or "uncertain"
         events.append(event)
     save_events(db, row, events)

@@ -42,18 +42,21 @@ def connection(root=RUNTIME, *, write=False):
         yield db
 
 
+def visible_source(source):
+    source = source.casefold()
+    return not (source.startswith(("demo", "chat:демо")) or source.endswith("-test"))
+
+
 def save(db, events=(), prospects=(), *, refresh=False, alerts=False, importing=False):
     # Serialize writers so a committed cursor cannot skip a slower transaction.
     with db.transaction():
         db.execute("SELECT pg_advisory_xact_lock(hashtext(current_schema()), 527)")
         current = []
+        inserted_events = set()
         for category, rows in (("event", events), ("prospect", prospects)):
             for row in rows:
                 if category == "event":
-                    source = row["source"].casefold()
-                    if source.startswith(("demo", "chat:демо")) or source.endswith(
-                        "-test"
-                    ):
+                    if not visible_source(row["source"]):
                         continue
                     key = row["event_key"]
                     extra = [row["kind"], row["product"]]
@@ -67,13 +70,14 @@ def save(db, events=(), prospects=(), *, refresh=False, alerts=False, importing=
                 item = digest([category, key, origin, *extra])
                 if live:
                     current.append(item)
-                db.execute(
+                saved = db.execute(
                     """
                     INSERT INTO client_history AS h(category,event_key,item_key,origin,active,notify,payload)
                     VALUES (%s,%s,%s,%s,%s,
                       %s AND NOT EXISTS(SELECT 1 FROM client_history WHERE category='event' AND event_key=%s),%s)
                     ON CONFLICT(item_key) DO UPDATE SET active=excluded.active,payload=excluded.payload
                     WHERE %s AND (h.active IS DISTINCT FROM excluded.active OR h.payload IS DISTINCT FROM excluded.payload)
+                    RETURNING recorded_at = CURRENT_TIMESTAMP AS first_write
                 """,
                     (
                         category,
@@ -86,12 +90,15 @@ def save(db, events=(), prospects=(), *, refresh=False, alerts=False, importing=
                         Jsonb(row),
                         not importing,
                     ),
-                )
+                ).fetchone()
+                if category == "event" and saved and saved["first_write"]:
+                    inserted_events.add(key)
         if refresh:
             db.execute(
                 "UPDATE client_history SET active=false WHERE active AND NOT(item_key=ANY(%s))",
                 (current,),
             )
+        return inserted_events
 
 
 def feed(db, dataset):
@@ -164,15 +171,13 @@ def publish(db, folder, cards):
         label = "Архив тендеров"
     else:
         return
-    events = [
-        dict(client_row(r), origin=label)
-        for r in db.execute("SELECT * FROM stream ORDER BY id")
-    ]
+    rows = db.execute("SELECT * FROM stream ORDER BY id").fetchall()
+    events = [dict(client_row(r), origin=label) for r in rows]
     prospects = [
         dict(c, origin=label) for c in cards if c.get("status") == "hypothesis"
     ]
     if live:
-        save(db, events, prospects, refresh=True, alerts=True)
+        inserted = save(db, events, prospects, refresh=True, alerts=True)
     else:
         # A standalone replay may run before the first live cycle.
         name = schema_for(RUNTIME / "live") + ".client_history"
@@ -181,7 +186,17 @@ def publish(db, folder, cards):
         ]:
             upgrade(RUNTIME / "live")
         with connection(write=True) as target:
-            save(target, events, prospects)
+            inserted = save(target, events, prospects)
+    # Both history writers have committed by this point in the scheduler.
+    ids = {r["event_id"] for r, card in zip(rows, events)
+           if r.get("event_id") and card["event_key"] in inserted}
+    if ids:
+        db.execute(
+            """UPDATE events SET available_at=clock_timestamp()
+               WHERE id=ANY(%s) AND validated_at IS NOT NULL AND available_at IS NULL
+                 AND status='validated'""",
+            (list(ids),),
+        )
 
 
 def backfill(root=RUNTIME):

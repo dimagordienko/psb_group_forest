@@ -5,6 +5,9 @@ import os
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
+from .outcome_charts import news_outcomes
+from .processing_time import timing_stats
+
 PERIODS = {"24h": 1, "7d": 7, "30d": 30}
 SUMMARY = (
     ("collected", "Собрано публикаций"),
@@ -258,8 +261,10 @@ def stats_payload(db, params, *, now=None):
 
     return {
         "updated_at": now.isoformat(),
+        "timing": timing_stats(db, start, end, now),
         "period": {"from": start.isoformat() if start else None, "to": end.isoformat()},
         "summary": summary,
+        "news_outcomes": news_outcomes(db, bounds),
         "funnel": funnel,
         "rejections": [
             {"stage": stage, "reason": reason, "count": n}

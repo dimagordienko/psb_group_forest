@@ -25,6 +25,10 @@ event_type, subject, object, quote, claimed_inn, sector, warning.
 Извлеки каждое отдельное значимое событие. Для subject скопируй название участника
 из цитаты без изменения падежа. Для победы это победитель, для взыскания — должник,
 для расширения — компания, открывшая объект. Не подставляй заказчика вместо поставщика.
+Отдельно ищи риски. Для lawsuit укажи ответчика, для court должника по решению,
+для tax адресата требования или налогового должника. Отличай введённое наблюдение
+(observation) от решения о банкротстве (bankruptcy). Поданное заявление (bankruptcy_petition)
+не доказывает ни одной из этих стадий. Включай отрицания и сведения об отмене.
 Если указано только торговое название, скопируй бренд в subject даже без ООО или АО.
 Не угадывай юрлицо или ИНН бренда. Если юрлицо явно названо оператором бренда,
 по возможности включи эту связь в дословную цитату. Не путай франчайзи с владельцем.
@@ -143,10 +147,18 @@ def grounded_fact(fact, chunk, rules):
         or not re.fullmatch(r"[0-9]{10}|[0-9]{12}", fact.claimed_inn)
     ):
         event.update(claimed_inn="", warning=event["warning"] or "ambiguous_context")
-    if fact.event_type in ("tender", "contract"):
-        from .mentions import actor
+    risk = rules[fact.event_type].get("risk")
+    if fact.event_type in ("tender", "contract") or risk:
+        from .mentions import actor, risk_warning
 
         hit = re.search(rules[fact.event_type]["pattern"], quote, re.IGNORECASE)
+        if risk:
+            start = chunk.index(quote)
+            left = re.split(r"[.!?;\n]", chunk[:start])[-1]
+            right = re.split(r"[.!?;\n]", chunk[start + len(quote):])[0]
+            event["warning"] = event["warning"] or risk_warning(
+                fact.event_type, quote, rules[fact.event_type]["pattern"], left + quote + right
+            )
         if hit:
             named, number = actor(fact.event_type, quote, hit)
             if named and comparable(named) != comparable(event["subject"]):
@@ -212,3 +224,17 @@ def infer(text, rules):
                     event["warning"] = event["warning"] or previous["warning"]
             events[key] = event
     yield from events.values()
+    # Recover omitted risk facts without duplicating or overriding a model warning.
+    from .parser import extract
+
+    risk_rules = {k: r for k, r in rules.items() if r.get("risk")}
+    for candidate in extract(text, risk_rules):
+        if any(
+            e["event_type"] == candidate["event_type"]
+            and (comparable(e["quote"]) in comparable(candidate["quote"])
+                 or comparable(candidate["quote"]) in comparable(e["quote"])
+                 or comparable(e["subject"]) == comparable(candidate["subject"]))
+            for e in events.values()
+        ):
+            continue
+        yield candidate
