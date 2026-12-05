@@ -16,6 +16,13 @@ def ref(name, target):
 
 
 now = sa.text("CURRENT_TIMESTAMP")
+content_fingerprint = """
+md5(
+    btrim(regexp_replace(lower(title), '[[:space:]]+', ' ', 'g'))
+    || chr(31) ||
+    btrim(regexp_replace(lower(body), '[[:space:]]+', ' ', 'g'))
+)
+"""
 news = sa.Table(
     "news",
     metadata,
@@ -29,8 +36,12 @@ news = sa.Table(
     txt("status", default="new"),
     txt("keywords"),
     txt("case_ref", default=""),
+    sa.Column(
+        "content_fingerprint", sa.Text, sa.Computed(content_fingerprint, persisted=True)
+    ),
     sa.UniqueConstraint("url"),
     sa.Index("queue", "status"),
+    sa.Index("ix_news_content_fingerprint", "content_fingerprint"),
 )
 events = sa.Table(
     "events",
@@ -77,3 +88,49 @@ triggers = sa.Table(
     sa.UniqueConstraint("event_id", "inn", "kind", "product"),
 )
 sa.Index("ix_triggers_inn", triggers.c.inn)
+
+publication_revisions = sa.Table(
+    "publication_revisions",
+    metadata,
+    pk(),
+    ref("news_id", "news"),
+    txt("source", True),
+    txt("url", True),
+    txt("title", True),
+    txt("body", True),
+    txt("published"),
+    txt("case_ref", True),
+    sa.Column("retracted", sa.Boolean, nullable=False),
+    sa.Column(
+        "observed_at", sa.DateTime(timezone=True), nullable=False, server_default=now
+    ),
+    sa.Index("ix_publication_revisions_url", "url", "id"),
+)
+publication_origins = sa.Table(
+    "publication_origins",
+    metadata,
+    sa.Column("url", sa.Text, primary_key=True),
+    ref("revision_id", "publication_revisions"),
+)
+
+collection_state = sa.Table(
+    "collection_state",
+    metadata,
+    sa.Column("source", sa.Text, primary_key=True),
+    sa.Column("entrypoint", sa.Text, primary_key=True),
+    txt("next_cursor"),
+    txt("last_status", True),
+    txt("last_error"),
+    sa.Column(
+        "last_started_at", sa.DateTime(timezone=True), nullable=False, server_default=now
+    ),
+    sa.Column("last_success_at", sa.DateTime(timezone=True)),
+    *(
+        sa.Column(name, sa.BigInteger, nullable=False, server_default="0")
+        for name in (
+            "runs", "successes", "failures", "interruptions", "pages",
+            "inserted", "updated", "retracted", "duplicate", "unchanged", "skipped",
+            "warnings",
+        )
+    ),
+)

@@ -57,7 +57,7 @@ class Pipeline(unittest.TestCase):
             self.rows(
                 "select count(*) from information_schema.tables where table_schema=current_schema() and table_type='BASE TABLE' and table_name <> 'alembic_version'"
             ),
-            [(3,)],
+            [(6,)],
         )
         self.assertEqual(self.rows("select count(*) from news"), [(11,)])
         self.assertEqual(self.rows("select count(*) from stream"), [(8,)])

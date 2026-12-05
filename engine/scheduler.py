@@ -1,7 +1,6 @@
 import argparse
 import json
 import logging
-import os
 import time
 from contextlib import closing
 from datetime import datetime, timezone
@@ -23,8 +22,13 @@ from . import (
     validator,
 )
 from .contracts import Settings
+<<<<<<< HEAD
 from .database import schema_for, upgrade
 from .monitor import Trace
+=======
+from .database import DatabaseConfigurationError, database_url, schema_for, upgrade
+from .local_postgres import prepare_local_database
+>>>>>>> origin/collector-sources
 
 logger = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,7 +52,7 @@ def connect(folder, migrate=True):
     if migrate:
         upgrade(folder)
     db = psycopg.connect(
-        os.environ["DATABASE_URL"], autocommit=True, row_factory=dict_row
+        database_url(), autocommit=True, row_factory=dict_row
     )
     with db.transaction():
         db.execute(f"SET search_path TO {schema}")
@@ -63,6 +67,7 @@ def cycle(db, folder, registry, cfg, items=(), stage="all", now=None):
     trace = Trace(db, folder, cfg, registry, stage)
     errors = 0
     if stage in ("all", "collect"):
+<<<<<<< HEAD
         with trace.step("collect"):
             with db.transaction():
                 for item in items:
@@ -76,6 +81,19 @@ def cycle(db, folder, registry, cfg, items=(), stage="all", now=None):
                     logger.exception("Ошибка ленты %s", feed.get("name"))
                     trace.data["issues"].append(f"Ошибка источника {feed.get('name')}")
                     errors += 1
+=======
+        with db.transaction():
+            for item in items:
+                collector.save(db, item)
+        for feed in cfg["feeds"]:
+            try:
+                collector.feed(db, feed)
+            except Exception:
+                if db.closed:
+                    raise
+                logger.exception("Ошибка источника %s", feed.get("name"))
+                errors += 1
+>>>>>>> origin/collector-sources
     if stage in ("all", "filter"):
         with trace.step("filter"), db.transaction():
             filter.run(db, policy)
@@ -133,10 +151,19 @@ def main():
     registry = args.registry or ROOT / "data" / (
         "demo.csv" if sample else "registry.csv"
     )
+<<<<<<< HEAD
     interval = 300
     updater = None
     next_registry_check = float("-inf")
     upgrade(folder)
+=======
+    interval = 600
+    try:
+        prepare_local_database()
+        upgrade(folder)
+    except DatabaseConfigurationError as exc:
+        cli.exit(1, f"{exc}\n")
+>>>>>>> origin/collector-sources
     while True:
         start = time.monotonic()
         try:
