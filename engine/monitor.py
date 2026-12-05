@@ -1,5 +1,6 @@
 """Read-only local dashboard and per-cycle snapshots."""
 
+import csv
 import json
 import logging
 import os
@@ -9,6 +10,8 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
+
+from .scoring import explain_score
 
 ROOT = Path(__file__).resolve().parents[1] / "runtime"
 
@@ -29,6 +32,78 @@ def public_url(url):
     except ValueError:
         pass
     return ""
+
+
+def stream_path(dataset):
+    candidates = [
+        ROOT / dataset / "stream.csv",
+        ROOT / "docker" / dataset / "stream.csv",
+    ]
+    available = [path for path in candidates if path.is_file()]
+    if not available:
+        raise FileNotFoundError("Нет экспортированного потока")
+    return max(available, key=lambda path: path.stat().st_mtime_ns)
+
+
+def significance(score):
+    if score is None:
+        return "unknown"
+    if score >= 75:
+        return "high"
+    if score >= 50:
+        return "medium"
+    return "low"
+
+
+def client_triggers(path):
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        reader = csv.DictReader(stream, delimiter=";")
+        required = {
+            "inn",
+            "company",
+            "region",
+            "event_type",
+            "kind",
+            "product",
+            "rationale",
+            "quote",
+            "source",
+            "url",
+            "published",
+        }
+        missing = required.difference(reader.fieldnames or ())
+        if missing:
+            raise ValueError(
+                "В экспорте потока отсутствуют поля: " + ", ".join(sorted(missing))
+            )
+        result = []
+        for row in reader:
+            score_details = explain_score(
+                {
+                    "status": "validated",
+                    "event_type": row["event_type"],
+                    "quote": row["quote"],
+                }
+            )
+            score = score_details["score"] if score_details else None
+            result.append(
+                {
+                    "inn": row["inn"],
+                    "company": row["company"],
+                    "region": row["region"] or "",
+                    "event_type": row["event_type"],
+                    "kind": row["kind"],
+                    "product": row["product"],
+                    "rationale": row["rationale"] or "",
+                    "quote": row["quote"],
+                    "source": row["source"],
+                    "url": public_url(row["url"]),
+                    "published": row["published"] or "",
+                    "score": score,
+                    "significance": significance(score),
+                }
+            )
+        return result
 
 
 class Trace:
@@ -203,12 +278,39 @@ class Handler(BaseHTTPRequestHandler):
         if code != 200:
             super().log_request(code, size)
 
+    def send_json(self, status, value):
+        body = json.dumps(value, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
         path = urlsplit(self.path).path
         mime = "application/json"
-        if path == "/":
+        if path == "/admin":
             body = Path(__file__).with_name("monitor.html").read_bytes()
             mime = "text/html"
+        elif path in ("/", "/client"):
+            body = Path(__file__).with_name("client.html").read_bytes()
+            mime = "text/html"
+        elif path == "/api/client/triggers":
+            dataset = parse_qs(urlsplit(self.path).query).get("dataset", ["live"])[0]
+            if dataset not in ("demo", "live"):
+                self.send_json(400, {"error": "Неизвестный набор данных"})
+                return
+            try:
+                self.send_json(200, client_triggers(stream_path(dataset)))
+            except FileNotFoundError:
+                self.send_json(503, {"error": "Пока нет данных активных триггеров"})
+            except ValueError:
+                logging.getLogger(__name__).exception(
+                    "Client stream export has an incompatible format"
+                )
+                self.send_json(503, {"error": "Не удалось прочитать данные триггеров"})
+            return
         elif path == "/runs":
             body = json.dumps(
                 [{"id": p.name, "folder": p.parents[1].name} for p in snapshots()]

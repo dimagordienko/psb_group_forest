@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сигналы для МСП · ПСБ</title>
+<style>
+:root{font:15px/1.48 Inter,"Segoe UI",sans-serif;color:#12283b;background:#f4f6f7;--teal:#00685e;--line:#dbe3e4}*{box-sizing:border-box}body{margin:0;display:grid;grid-template-columns:200px minmax(0,1fr);min-height:100vh}aside{background:#102739;color:white;padding:30px 16px;display:flex;flex-direction:column;gap:36px}.brand{font-weight:800;font-size:24px;letter-spacing:-1px;padding:0 12px}.brand i{display:inline-block;width:16px;height:16px;border:4px solid #75d8bd;margin-right:9px;transform:rotate(45deg)}nav{display:grid;gap:6px}nav a,aside footer a{color:#dce7ed;text-decoration:none;padding:12px;border-radius:8px}nav a[aria-current=page]{background:#095e59;color:white}nav a:hover,aside footer a:hover{background:#214556}nav span{display:inline-block;width:28px}aside footer{margin-top:auto}aside footer a{display:block;border:1px solid #466070}main{padding:clamp(20px,3vw,48px);max-width:1600px;width:100%;margin:auto;align-self:start;margin-top:0}header,.tools,.section-title{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}header{margin-bottom:25px}h1,h2,p{margin:0}h1{font-size:clamp(28px,3vw,44px);letter-spacing:-.045em}h2{font-size:20px;letter-spacing:-.03em}.filters,.panel{background:white;border:1px solid var(--line);border-radius:12px}.filters{padding:17px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}label{display:grid;gap:5px;font-size:13px;font-weight:600}input,select,button{font:inherit;color:inherit;background:white;border:1px solid #c7d3d6;border-radius:7px;padding:10px;min-width:0}button{cursor:pointer;color:var(--teal);font-weight:650}.tools{padding:18px 0}.tools input{flex:1;min-width:180px}.panel{overflow:hidden}.section-title{padding:15px 18px}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;min-width:700px}th,td{text-align:left;padding:14px 16px;border-top:1px solid var(--line);vertical-align:top}th{background:#edf2f3;color:#455b66;font-size:13px}td small{display:block;color:#60737c;margin:4px 0}.tag{display:inline-block;font-size:12px;border-radius:5px;padding:2px 8px;background:#d9f4ed;color:#16665e;font-weight:650}.high{background:#ffe4df;color:#9a3124}.medium{background:#fff0c9;color:#815411}.low,.unknown{background:#edf1f5;color:#50616e}summary,a{color:var(--teal)}summary{cursor:pointer;font-size:13px;margin-top:6px}details p{margin:5px 0}#status{font-size:13px;color:#526973;margin-top:12px}.company{border:0;padding:0;text-align:left}.empty{padding:28px;text-align:center}
+@media(max-width:860px){body{grid-template-columns:1fr}aside{padding:10px 16px;flex-direction:row;align-items:center;gap:12px;flex-wrap:wrap}.brand{font-size:18px;padding:0}nav{display:flex;flex-wrap:wrap}nav a,aside footer a{padding:7px}nav span{display:none}aside footer{margin:0 0 0 auto}.filters{grid-template-columns:repeat(2,minmax(0,1fr))}main{padding:16px}}@media(max-width:520px){.tools>*{flex:1}.tools input{flex-basis:100%}th,td{padding:10px}}
+</style>
+</head>
+<body>
+<aside><div class="brand"><i aria-hidden="true"></i>ПСБ</div>
+<nav aria-label="Разделы клиента"><a href="#overview"><span>▦</span>Обзор</a><a href="#companies"><span>▥</span>Компании</a><a href="#events"><span>◷</span>События</a></nav>
+<footer><a href="/admin">Администратор ↗</a></footer></aside>
+<main><header><h1 id="title">Сигналы для МСП</h1><label>Источник данных<select id="dataset"><option value="demo">Демонстрационный</option><option value="live">Рабочий поток</option></select></label></header>
+<form id="filters"><div class="filters">
+<label>Период<select id="period"><option value="">За всё время</option><option value="30">Последние 30 дней</option><option value="7">Последние 7 дней</option></select></label>
+<label>Регион<select id="region"><option value="">Все регионы</option></select></label>
+<label>Тип события<select id="event"><option value="">Все типы</option></select></label>
+<label>Значимость<select id="level"><option value="">Все уровни</option><option value="high">Высокая</option><option value="medium">Средняя</option><option value="low">Низкая</option><option value="unknown">Не рассчитана</option></select></label>
+</div><div class="tools"><input aria-label="Поиск" id="search" type="search" placeholder="Поиск по компании, ИНН или событию"><select id="sort" aria-label="Сортировка"><option value="score">Сначала значимые и новые</option><option value="date">Сначала новые</option><option value="name">По названию компании</option></select><button type="reset">Сбросить</button></div></form>
+<section class="panel"><div class="section-title"><h2 id="heading"></h2><span id="count"></span></div><div class="scroll"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div></section>
+<p id="status" role="status"></p></main>
+<script>
+const el=id=>document.getElementById(id)
+const esc=value=>String(value??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+const levels={high:'Высокая',medium:'Средняя',low:'Низкая',unknown:'Не рассчитана'}
+const types={tender:'Тендер',contract:'Контракт',branch:'Расширение',jobs:'Вакансии',tax:'Налоговый риск',court:'Судебный риск',split:'Изменение капитала',channel:'Новый канал сбыта',industry:'Отраслевая поддержка',trade:'Экспорт / импорт',subsidiary:'Дочерняя компания',cash:'Свободные средства'}
+const views={overview:'Сигналы для МСП',companies:'Компании',events:'События'}
+let signals=[],request=0
+function options(id,values,label){
+  const select=el(id), previous=select.value
+  select.replaceChildren(select.options[0])
+  for(const value of [...new Set(values.filter(Boolean))].sort((a,b)=>label(a).localeCompare(label(b),'ru')))select.add(new Option(label(value),value))
+  select.value=values.includes(previous)?previous:''
+}
+function render(){
+  const view=Object.hasOwn(views,location.hash.slice(1))?location.hash.slice(1):'overview'
+  for(const link of document.querySelectorAll('nav a'))link.setAttribute('aria-current',link.hash==='#'+view?'page':'false')
+  el('title').textContent=views[view]
+  const query=el('search').value.trim().toLowerCase(), days=Number(el('period').value)
+  const rows=signals.filter(r=>(!days||Date.parse(r.published)>=Date.now()-days*86400000)
+    &&(!el('level').value||r.significance===el('level').value)
+    &&(!el('event').value||r.event_type===el('event').value)
+    &&(!el('region').value||r.region===el('region').value)
+    &&[r.company,r.inn,r.quote,r.product,r.rationale,r.region,types[r.event_type]||r.event_type].join(' ').toLowerCase().includes(query))
+  rows.sort((a,b)=>{
+    const byDate=(Date.parse(b.published)||0)-(Date.parse(a.published)||0)
+    if(el('sort').value==='name')return a.company.localeCompare(b.company,'ru')||byDate
+    return el('sort').value==='date'?byDate:(b.score??-1)-(a.score??-1)||byDate
+  })
+  const companies=view==='companies', events=view==='events'
+  const headers=companies?['Компания','Регион','Сигналы','Высокая значимость']:events?['Событие','Компания','Публикация','Предложения и риски']:['Компания','Событие','Предложение / риск','Обоснование']
+  el('heading').textContent=companies?'Компании с сигналами':events?'Лента событий':'Лента сигналов'
+  el('head').innerHTML='<tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr>'
+  const groups=new Map()
+  for(const r of rows){
+    const key=companies?r.inn||r.company:events?JSON.stringify([r.inn,r.event_type,r.url,r.published,r.quote]):groups.size
+    if(!groups.has(key))groups.set(key,[])
+    groups.get(key).push(r)
+  }
+  el('count').textContent='Найдено: '+groups.size
+  el('rows').innerHTML=[...groups.values()].map(group=>{
+    const r=group[0],date=new Date(r.published), name=esc(r.company),region=esc(r.region||'—')
+    const company='<b>'+name+'</b><small>'+region+' · ИНН '+esc(r.inn)+'</small>'
+    const event='<span class="tag '+esc(r.significance)+'">'+esc(levels[r.significance])+'</span><small>'+(Number.isNaN(+date)?'':date.toLocaleDateString('ru-RU'))+'</small><span class="tag">'+esc(types[r.event_type]||r.event_type)+'</span>'
+    const source=r.url&&el('dataset').value==='live'?'<a target="_blank" rel="noopener noreferrer" href="'+esc(r.url)+'">'+esc(r.source||'Источник')+'</a>':(el('dataset').value==='demo'?'Демонстрационная публикация':esc(r.source||'Источник не указан'))
+    const evidence='<p>'+esc(r.quote)+'</p>'+source
+    const cells=companies?['<button type="button" class="company" data-company="'+esc(r.inn||r.company)+'">'+name+'</button>',region,group.length,group.filter(item=>item.significance==='high').length]:events?[event,company,evidence,group.map(item=>esc(item.product)).join('<br>')]:[company,event,esc(r.product)+'<small>'+(r.kind==='risk'?'Риск':'Предложение')+'</small>',esc(r.rationale)+'<details><summary>Публикация</summary>'+evidence+'</details>']
+    return '<tr>'+cells.map(cell=>'<td>'+cell+'</td>').join('')+'</tr>'
+  }).join('')||'<tr><td colspan="4" class="empty">Сигналов по выбранным условиям нет.</td></tr>'
+}
+async function load(){
+  const id=++request
+  try{
+    const response=await fetch('/api/client/triggers?dataset='+el('dataset').value,{cache:'no-store'})
+    const data=await response.json()
+    if(id!==request)return
+    if(!response.ok)throw Error(data.error||'Ошибка загрузки')
+    signals=data
+    options('region',signals.map(r=>r.region),v=>v)
+    options('event',signals.map(r=>r.event_type),v=>types[v]||v)
+    el('status').textContent='Обновлено в '+new Date().toLocaleTimeString('ru-RU')
+    render()
+  }catch(error){if(id===request)el('status').textContent=error.message}
+}
+el('filters').oninput=render
+el('filters').onreset=()=>setTimeout(render,0)
+el('filters').onsubmit=e=>e.preventDefault()
+el('rows').onclick=e=>{const button=e.target.closest('[data-company]');if(button){el('search').value=button.dataset.company;location.hash='overview';render()}}
+el('dataset').onchange=()=>{signals=[];el('filters').reset();options('region',[],v=>v);options('event',[],v=>v);render();el('status').textContent='Загрузка…';load()}
+window.onhashchange=render
+render()
+load()
+setInterval(load,30000)
+</script></body></html>
