@@ -2,7 +2,7 @@ import argparse
 import json
 import logging
 import time
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import Thread
@@ -17,6 +17,7 @@ from . import (
     mapper,
     output,
     parser,
+    pipeline_stats,
     registry_update,
     rules,
     validator,
@@ -55,31 +56,60 @@ def connect(folder, migrate=True):
     return db
 
 
+@contextmanager
+def report_run_failure(db, trace):
+    try:
+        yield
+    except Exception as exc:
+        steps = trace.data["steps"]
+        stage = steps[-1]["name"] if steps else trace.data["stage"]
+        trace.data.update(state="error", end=time.time())
+        trace.save()
+        if not db.closed:
+            try:
+                with db.transaction():
+                    pipeline_stats.record_error(db, trace.run_id, stage, type(exc).__name__)
+                    pipeline_stats.finish_run(
+                        db, trace.run_id, steps, trace.error_count + 1, status="error"
+                    )
+            except psycopg.Error:
+                logger.exception("Не удалось записать ошибку запуска")
+        raise
+
+
 def cycle(db, folder, registry, cfg, items=(), stage="all", now=None, *, handoff=None):
     now = now or datetime.now(timezone.utc)
     policy = read(ROOT / "config/rules.yaml")
     trace = Trace(db, folder, cfg, registry, stage)
+    trace.run_id = pipeline_stats.start_run(db, stage)
+    trace.error_count = 0
     errors = 0
-    if stage in ("all", "collect"):
-        with trace.step("collect"):
-            with db.transaction():
-                for item in items:
-                    collector.save(db, item)
-            for feed in cfg["feeds"]:
-                try:
-                    stats = collector.feed(db, feed)
-                    if stats:
-                        trace.data["feeds"].append(stats)
-                except Exception:
-                    if db.closed:
-                        raise
-                    logger.exception("Ошибка ленты %s", feed.get("name"))
-                    trace.data["issues"].append(f"Ошибка источника {feed.get('name')}")
-                    errors += 1
-    if handoff is not None:
-        handoff(trace, policy, errors)
-        return errors
-    return finish(db, folder, registry, cfg, stage, now, trace, policy, errors)
+    with report_run_failure(db, trace):
+        if stage in ("all", "collect"):
+            with trace.step("collect"):
+                with db.transaction():
+                    for item in items:
+                        collector.save(db, item)
+                for feed in cfg["feeds"]:
+                    try:
+                        stats = collector.feed(db, feed)
+                        if stats:
+                            trace.data["feeds"].append(stats)
+                    except Exception:
+                        if db.closed:
+                            raise
+                        logger.exception("Ошибка ленты %s", feed.get("name"))
+                        trace.data["issues"].append(f"Ошибка источника {feed.get('name')}")
+                        errors += 1
+                        trace.error_count = errors
+                        pipeline_stats.record_error(
+                            db, trace.run_id, "collect", "Ошибка сбора источника",
+                            source=feed.get("name"),
+                        )
+        if handoff is not None:
+            handoff(trace, policy, errors)
+            return errors
+        return finish(db, folder, registry, cfg, stage, now, trace, policy, errors)
 
 
 def finish(db, folder, registry, cfg, stage, now, trace, policy, errors):
@@ -96,8 +126,12 @@ def finish(db, folder, registry, cfg, stage, now, trace, policy, errors):
             )
             errors += failed
             if failed:
+                trace.error_count = errors
                 trace.data["issues"].append(
                     f"Ошибок разбора: {failed}. Причины и сроки повтора указаны в карточках."
+                )
+                pipeline_stats.record_error(
+                    db, trace.run_id, "parse", f"Ошибок разбора: {failed}"
                 )
     jobs = {
         "map": lambda: mapper.run(db, registry),
@@ -112,6 +146,7 @@ def finish(db, folder, registry, cfg, stage, now, trace, policy, errors):
     if stage in ("all", "notify"):
         with trace.step("notify"):
             trace.sent = output.run(db, folder, now)
+    pipeline_stats.finish_run(db, trace.run_id, trace.data["steps"], errors)
     trace.data.update(state="warning" if errors else "ok", end=time.time())
     trace.save()
     for table, field in [
@@ -134,17 +169,18 @@ def start_processing(folder, registry, cfg, trace, policy, errors):
         try:
             with closing(connect(folder, migrate=False)) as db:
                 trace.db = db
-                finish(
-                    db,
-                    folder,
-                    registry,
-                    cfg,
-                    "all",
-                    datetime.now(timezone.utc),
-                    trace,
-                    policy,
-                    errors,
-                )
+                with report_run_failure(db, trace):
+                    finish(
+                        db,
+                        folder,
+                        registry,
+                        cfg,
+                        "all",
+                        datetime.now(timezone.utc),
+                        trace,
+                        policy,
+                        errors,
+                    )
         except Exception as exc:
             logger.exception("Ошибка фоновой обработки")
             trace.data.update(state="error", end=time.time())

@@ -58,7 +58,7 @@ class MigrationTests(unittest.TestCase):
         )
         self.assertEqual(
             self.db.execute("SELECT version_num FROM alembic_version").fetchone(),
-            ("0005",),
+            ("0006",),
         )
         self.assertEqual(
             self.db.execute("SELECT url,title FROM publication_revisions").fetchall(),
@@ -72,6 +72,18 @@ class MigrationTests(unittest.TestCase):
         self.assertIsNone(
             self.db.execute("SELECT to_regclass('alembic_version')").fetchone()[0]
         )
+
+    def test_pipeline_runs_upgrade_preserves_client_history(self):
+        cfg = config(self.folder)
+        command.upgrade(cfg, "0005")
+        self.db.execute(
+            """INSERT INTO client_history(category,event_key,item_key,origin,active,notify,payload)
+               VALUES ('event','event-key','item-key','archive',false,false,'{}')"""
+        )
+        upgrade(self.folder)
+        self.assertEqual(self.db.execute("SELECT item_key FROM client_history").fetchall(), [("item-key",)])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM pipeline_runs").fetchone(), (0,))
+        self.assertEqual(self.db.execute("SELECT count(*) FROM pipeline_errors").fetchone(), (0,))
 
     def test_autogeneration_detects_column(self):
         upgrade(self.folder)

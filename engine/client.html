@@ -8,9 +8,9 @@
 </head>
 <body class="client">
 <aside><div class="brand"><i aria-hidden="true"></i>ПСБ</div>
-<nav aria-label="Разделы клиента"><a href="#overview"><span>▦</span>Обзор</a><a href="#companies"><span>▥</span>Компании</a><a href="#events"><span>◷</span>События</a><a href="/client/prospects"><span>◇</span>Потенциальные клиенты</a></nav>
+<nav aria-label="Разделы клиента"><a href="#overview"><span>▦</span>Обзор</a><a href="#companies"><span>▥</span>Компании</a><a href="#events"><span>◷</span>События</a><a href="/client/prospects"><span>◇</span>Потенциальные клиенты</a><a href="#stats"><span>◫</span>Статистика</a></nav>
 <div class="notify-settings"><label class="notify-switch"><input type="checkbox" id="notify-enabled" checked> Уведомления</label><small id="notify-state" role="status"></small></div><footer><a href="/admin">Администратор ↗</a></footer></aside>
-<main><header class="mast"><div><div class="role">Кабинет клиента</div><h1 id="title">Сигналы для МСП</h1></div><label>Источник данных<select id="dataset"><option value="all">Все реальные данные</option><option value="live">Только рабочий поток</option><option value="archive">Только архив</option><option value="demo">Демоданные</option></select></label></header>
+<main><div id="work-view"><header class="mast"><div><div class="role">Кабинет клиента</div><h1 id="title">Сигналы для МСП</h1></div><label>Источник данных<select id="dataset"><option value="all">Все реальные данные</option><option value="live">Только рабочий поток</option><option value="archive">Только архив</option><option value="demo">Демоданные</option></select></label></header>
 <p id="scope" class="muted" style="margin-bottom:15px"></p><form id="filters"><div class="filters">
 <label>Период<select id="period"><option value="">За всё время</option><option value="30">Последние 30 дней</option><option value="7">Последние 7 дней</option></select></label>
 <label>Регион<select id="region"><option value="">Все регионы</option></select></label>
@@ -18,7 +18,32 @@
 <label>Значимость<select id="level"><option value="">Все уровни</option><option value="high">Высокая</option><option value="medium">Средняя</option><option value="low">Низкая</option><option value="unknown">Не рассчитана</option></select></label>
 </div><div class="tools"><input aria-label="Поиск" id="search" type="search" placeholder="Поиск по компании, ИНН или событию"><select id="sort" aria-label="Сортировка"><option value="score">По значимости</option><option value="date">По дате</option><option value="name">По названию компании</option></select><select id="direction" aria-label="Порядок сортировки"><option value="desc">По убыванию</option><option value="asc">По возрастанию</option></select><button type="reset">Сбросить</button></div></form>
 <section class="panel"><div class="section-title"><h2 id="heading"></h2><span id="count"></span></div><div class="scroll"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div></section>
-<p id="status" role="status"></p></main>
+<p id="status" role="status"></p></div>
+<section id="stats-view" hidden>
+<header class="stats-header"><div><div class="role">Аналитика</div><h1>Статистика</h1></div><div class="stats-actions">
+<label>Источник данных<select id="stats-dataset"><option value="live">Рабочий поток</option><option value="demo">Демоданные</option></select></label>
+<div class="segments" id="stats-period"><button data-period="24h">24 часа</button><button data-period="7d">7 дней</button><button class="active" data-period="30d">30 дней</button><button data-period="all">Всё время</button></div>
+<button id="stats-refresh" class="button primary">Обновить</button><button id="stats-csv" class="button secondary" disabled>Экспорт CSV</button><button id="stats-json" class="button secondary" disabled>Скачать JSON</button>
+<label class="auto-toggle"><input id="stats-auto" type="checkbox" checked> Авто</label></div></header>
+<p class="stats-note">Воронка показывает текущий статус публикаций, собранных за выбранный период. Счётчики источников и дубликатов накопительные.</p>
+<div id="stats-updated" class="stats-updated" role="status"></div>
+<div id="stats-loading" class="skeleton-grid"><div></div><div></div><div></div><div></div></div>
+<div id="stats-error" class="load-error" role="alert" hidden><span id="stats-message">Не удалось загрузить статистику.</span><button id="stats-retry" class="button secondary">Повторить</button></div>
+<div id="stats-content" hidden>
+<section class="stats-section"><h2>Сводка</h2><div id="summary-cards" class="summary-cards"></div></section>
+<section class="stats-section"><h2>Воронка пайплайна</h2><div id="funnel" class="funnel"></div></section>
+<div class="stats-grid">
+<section class="stats-section"><h2>Причины отказов</h2><div id="rejections" class="data-table"></div></section>
+<section class="stats-section"><h2>Источники</h2><div id="sources" class="data-table"></div></section>
+<section class="stats-section"><h2>События и триггеры</h2><div id="event-types" class="bars"></div><div id="trigger-types" class="bars"></div></section>
+<section class="stats-section"><h2>Топ компаний</h2><div id="top-companies" class="data-table"></div></section>
+<section class="stats-section"><h2>История запусков</h2><div id="runs" class="data-table"></div></section>
+<section class="stats-section"><h2>Качество и надёжность</h2><div id="quality" class="quality"></div></section>
+<section class="stats-section"><h2>Покрытие компаний</h2><div id="coverage" class="quality"></div></section>
+<section class="stats-section"><h2>Последние ошибки</h2><div id="errors" class="data-table"></div></section>
+</div></div>
+</section>
+</main>
 <dialog id="signal-dialog" class="signal-dialog" aria-labelledby="dialog-title">
   <header><div class="signal-heading"><h2 id="dialog-title">Карточка сигнала<span id="dialog-company"></span></h2><span id="dialog-date"></span></div>
     <form method="dialog"><button aria-label="Закрыть карточку" autofocus>×</button></form>
@@ -30,7 +55,7 @@ const el=id=>document.getElementById(id)
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const levels={high:'Высокая',medium:'Средняя',low:'Низкая',unknown:'Не рассчитана'}
 const types={tender:'Тендер',contract:'Контракт',branch:'Расширение',jobs:'Вакансии',tax:'Налоговый риск',court:'Судебный риск',split:'Изменение капитала',channel:'Новый канал сбыта',industry:'Отраслевая поддержка',trade:'Экспорт / импорт',subsidiary:'Дочерняя компания',cash:'Свободные средства'}
-const views={overview:'Сигналы для МСП',companies:'Компании',events:'События'}
+const views={overview:'Сигналы для МСП',companies:'Компании',events:'События',stats:'Статистика'}
 let signals=[],request=0
 function options(id,values,label){
   const select=el(id), previous=select.value
@@ -42,6 +67,9 @@ function productName(value){return '<span class="product-name">'+esc(value)+'</s
 function render(){
   const view=Object.hasOwn(views,location.hash.slice(1))?location.hash.slice(1):'overview'
   for(const link of document.querySelectorAll('nav a'))link.setAttribute('aria-current',link.hash==='#'+view?'page':'false')
+  el('work-view').hidden=view==='stats'
+  el('stats-view').hidden=view!=='stats'
+  if(view==='stats')return
   el('title').textContent=views[view]
   const active=signals.filter(r=>r.origin==='Рабочий поток')
   const total=new Set(signals.map(r=>r.event_key)).size
@@ -125,5 +153,5 @@ el('search').value=new URLSearchParams(location.search).get('inn')||''
 window.onhashchange=render
 render()
 load()
-setInterval(()=>{if(!el('signal-dialog').open)load()},30000)
-</script><script src="/client-notices.js"></script></body></html>
+setInterval(()=>{if(location.hash!=='#stats'&&!el('signal-dialog').open)load()},30000)
+</script><script src="/client-notices.js"></script><script src="/client-stats.js"></script></body></html>

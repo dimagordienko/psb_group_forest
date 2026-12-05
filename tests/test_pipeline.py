@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from engine import demo, mapper, parser, scheduler, scoring
 from engine.llm import ModelError, ProviderUnavailable
+from engine.pipeline_stats import stats_payload
 from engine.scheduler import ROOT, connect, cycle, read
 
 
@@ -70,6 +71,39 @@ class Pipeline(unittest.TestCase):
             sum(len(e["products"]) for n in run["news"] for e in n["events"]), 8
         )
 
+    def test_statistics_counts_a_publication_cohort_and_records_the_run(self):
+        self.tick(self.items)
+        self.db.execute("UPDATE news SET collected=%s", ("2026-12-04T00:00:00Z",))
+        params = {"from": ["2026-12-04"], "to": ["2026-12-05"]}
+        stats = stats_payload(self.db, params, now=self.now)
+        self.assertEqual(json.loads(json.dumps(stats))["quality"]["duplicates"], 0)
+        counts = {row["key"]: row["value"] for row in stats["summary"]}
+        self.assertEqual((counts["collected"], counts["filtered"], counts["validated"]), (11, 10, 5))
+        self.assertEqual(counts["triggers"] + counts["risk_signals"], 8)
+        self.assertEqual(stats["coverage"]["companies_with_signals"], 2)
+        self.assertIsNone(stats["quality"]["llm_calls"])
+        later = stats_payload(
+            self.db,
+            {"from": ["2026-12-05"], "to": ["2026-12-06"]},
+            now=self.now,
+        )
+        collected = later["summary"][0]
+        self.assertEqual((collected["value"], collected["change"]), (0, -100))
+        self.assertEqual(
+            self.rows("SELECT status, errors, collected, triggers FROM pipeline_runs"),
+            [("ok", 0, 11, 8)],
+        )
+
+    def test_statistics_records_collection_failure_without_stopping_cycle(self):
+        self.cfg["feeds"] = [{"name": "source under test"}]
+        with patch.object(scheduler.collector, "feed", side_effect=ValueError("test")):
+            self.assertEqual(self.tick(stage="collect"), 1)
+        self.assertEqual(self.rows("SELECT status, errors FROM pipeline_runs"), [("partial", 1)])
+        self.assertEqual(
+            self.rows("SELECT stage, source FROM pipeline_errors"),
+            [("collect", "source under test")],
+        )
+
     def test_early_ranking_is_separate_and_does_not_stack_products(self):
         from engine.early import ranking
 
@@ -88,9 +122,15 @@ class Pipeline(unittest.TestCase):
         self.tick(self.items)
         self.assertEqual(
             self.rows(
-                "select count(*) from information_schema.tables where table_schema=current_schema() and table_type='BASE TABLE' and table_name <> 'alembic_version'"
+                """SELECT table_name FROM information_schema.tables
+                   WHERE table_schema=current_schema() AND table_type='BASE TABLE'
+                     AND table_name <> 'alembic_version' ORDER BY table_name"""
             ),
-            [(7,)],
+            [
+                ("client_history",), ("collection_state",), ("events",), ("news",),
+                ("pipeline_errors",), ("pipeline_runs",), ("publication_origins",),
+                ("publication_revisions",), ("triggers",),
+            ],
         )
         self.assertEqual(self.rows("select count(*) from news"), [(11,)])
         self.assertEqual(self.rows("select count(*) from stream"), [(8,)])

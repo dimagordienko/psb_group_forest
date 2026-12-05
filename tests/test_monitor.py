@@ -1,6 +1,7 @@
 import csv
 import json
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -10,6 +11,29 @@ from engine.monitor import (
     prospect_history,
     significance,
 )
+from engine.pipeline_stats import period_bounds
+
+
+class StatisticsPeriodTests(unittest.TestCase):
+    def test_quick_and_explicit_periods(self):
+        now = datetime(2026, 12, 6, tzinfo=timezone.utc)
+        self.assertEqual(period_bounds({"period": ["7d"]}, now=now), (now - timedelta(days=7), now))
+        self.assertEqual(period_bounds({"period": ["all"]}, now=now), (None, now))
+        start, end = period_bounds(
+            {"from": ["2026-12-01T00:00:00Z"], "to": ["2026-12-02"]}, now=now
+        )
+        self.assertEqual(start.isoformat(), "2026-12-01T00:00:00+00:00")
+        self.assertEqual(end.isoformat(), "2026-12-02T00:00:00+00:00")
+
+    def test_invalid_periods(self):
+        now = datetime(2026, 12, 6, tzinfo=timezone.utc)
+        for params in (
+            {"period": ["unknown"]},
+            {"to": ["not-a-date"]},
+            {"from": ["2026-12-07"]},
+        ):
+            with self.subTest(params=params), self.assertRaises(ValueError):
+                period_bounds(params, now=now)
 
 
 class ClientTriggersTests(unittest.TestCase):

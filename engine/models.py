@@ -169,3 +169,41 @@ client_history = sa.Table(
         server_default=sa.text("CURRENT_TIMESTAMP"),
     ),
 )
+
+
+pipeline_runs = sa.Table(
+    "pipeline_runs",
+    metadata,
+    pk(),
+    txt("status", True, default="running"),
+    sa.Column("started_at", sa.DateTime(timezone=True), nullable=False, server_default=now),
+    sa.Column("ended_at", sa.DateTime(timezone=True)),
+    sa.Column("duration_ms", sa.Integer),
+    sa.Column("stage", sa.Text, nullable=False, server_default="all"),
+    sa.Column("rules_version", sa.Text),
+    sa.Column("model", sa.Text),
+    sa.Column("processed", sa.Integer, nullable=False, server_default="0"),
+    sa.Column("errors", sa.Integer, nullable=False, server_default="0"),
+    sa.Column("collected", sa.Integer, nullable=False, server_default="0"),
+    sa.Column("filtered", sa.Integer, nullable=False, server_default="0"),
+    sa.Column("events", sa.Integer, nullable=False, server_default="0"),
+    sa.Column("mapped", sa.Integer, nullable=False, server_default="0"),
+    sa.Column("validated", sa.Integer, nullable=False, server_default="0"),
+    sa.Column("triggers", sa.Integer, nullable=False, server_default="0"),
+    sa.Column("risk_signals", sa.Integer, nullable=False, server_default="0"),
+    sa.Column("notified", sa.Integer, nullable=False, server_default="0"),
+    txt("stage_stats", default="{}"),
+)
+
+pipeline_errors = sa.Table(
+    "pipeline_errors",
+    metadata,
+    pk(),
+    sa.Column("run_id", sa.Integer, sa.ForeignKey("pipeline_runs.id", ondelete="set null")),
+    sa.Column("occurred_at", sa.DateTime(timezone=True), server_default=now),
+    txt("stage", True),
+    txt("source"),
+    txt("error", True),
+)
+sa.Index("ix_pipeline_runs_started_at", pipeline_runs.c.started_at)
+sa.Index("ix_pipeline_errors_occurred_at", pipeline_errors.c.occurred_at)

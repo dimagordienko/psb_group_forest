@@ -13,8 +13,12 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import psycopg
+from psycopg import sql
+from psycopg.rows import dict_row
 
 from . import client_history as history_store
+from .database import DatabaseConfigurationError, database_url, schema_for
+from .pipeline_stats import stats_payload
 from .scoring import explain_score
 
 ROOT = Path(__file__).resolve().parents[1] / "runtime"
@@ -463,6 +467,33 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/client-notices.js":
             body = Path(__file__).with_name("client-notices.js").read_bytes()
             mime = "application/javascript"
+        elif path == "/client-stats.js":
+            body = Path(__file__).with_name("client-stats.js").read_bytes()
+            mime = "application/javascript"
+        elif path == "/api/stats":
+            params = parse_qs(urlsplit(self.path).query)
+            dataset = params.get("dataset", ["live"])[0]
+            if dataset not in ("live", "demo"):
+                self.send_json(400, {"error": "Выберите рабочий поток или демоданные"})
+                return
+            try:
+                with psycopg.connect(database_url(), row_factory=dict_row) as db:
+                    db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                    schema = schema_for(ROOT / dataset)
+                    db.execute(sql.SQL("SET LOCAL search_path TO {}").format(sql.Identifier(schema)))
+                    data = stats_payload(db, params)
+                self.send_json(200, data)
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except (DatabaseConfigurationError, psycopg.Error):
+                logging.getLogger(__name__).exception("Statistics request failed")
+                message = (
+                    "Статистика демо недоступна. Сначала выполните демонстрационный прогон."
+                    if dataset == "demo"
+                    else "Статистика рабочего потока временно недоступна."
+                )
+                self.send_json(503, {"error": message})
+            return
         elif path in ("/api/client/prospects", "/api/client/notifications"):
             try:
                 with history_store.connection(ROOT) as db:
