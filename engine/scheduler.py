@@ -6,17 +6,35 @@ import time
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
+from threading import Thread
 
 import psycopg
 from psycopg.rows import dict_row
 
-from . import collector, demo, filter, mapper, output, parser, rules, validator
+from . import (
+    collector,
+    demo,
+    filter,
+    mapper,
+    output,
+    parser,
+    registry_update,
+    rules,
+    validator,
+)
 from .contracts import Settings
 from .database import schema_for, upgrade
 
 logger = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[1]
 STAGES = ("collect", "filter", "parse", "map", "validate", "rules", "notify")
+
+
+def refresh_registry():
+    try:
+        registry_update.refresh(registry_update.ROOT)
+    except Exception:
+        logger.exception("FNS registry update failed; keeping the active snapshot")
 
 
 def read(path):
@@ -103,11 +121,30 @@ def main():
         "demo.csv" if sample else "registry.csv"
     )
     interval = 600
+    updater = None
+    next_registry_check = float("-inf")
     upgrade(folder)
     while True:
         start = time.monotonic()
         try:
             cfg = Settings.model_validate(read(args.settings)).model_dump()
+            selected_registry = registry
+            if not sample and args.registry is None:
+                selected_registry = registry_update.active_registry(
+                    registry_update.ROOT, registry
+                )
+                if (
+                    args.command == "watch"
+                    and args.stage in ("all", "map")
+                    and cfg["registry_auto_update"]
+                    and start >= next_registry_check
+                    and (updater is None or not updater.is_alive())
+                ):
+                    updater = Thread(
+                        target=refresh_registry, name="registry-update", daemon=True
+                    )
+                    updater.start()
+                    next_registry_check = start + cfg["registry_check_seconds"]
             interval = (
                 args.interval if args.interval is not None else cfg["interval_seconds"]
             )
@@ -123,7 +160,9 @@ def main():
                     "Нет источников. Укажите feeds или --input. Для примера запустите demo"
                 )
             with closing(connect(folder, migrate=False)) as db:
-                errors = cycle(db, folder, registry, cfg, items, args.stage, now)
+                errors = cycle(
+                    db, folder, selected_registry, cfg, items, args.stage, now
+                )
             if args.command != "watch":
                 return int(bool(errors))
         except Exception:

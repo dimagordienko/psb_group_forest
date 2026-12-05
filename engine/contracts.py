@@ -35,6 +35,8 @@ class Settings(Contract):
     blocked_urls: list[NonEmpty] = Field(default_factory=list)
     max_age_days: int = Field(default=30, ge=0)
     interval_seconds: int = Field(default=600, gt=0)
+    registry_auto_update: bool = False
+    registry_check_seconds: int = Field(default=86400, gt=0)
 
 
 class Publication(Contract):
