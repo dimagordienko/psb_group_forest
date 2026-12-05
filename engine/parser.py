@@ -48,15 +48,18 @@ def extract(text, rules):
             }
 
 
-def run(db, rules):
+def run(db, rules, progress=None):
     import logging
 
     from .llm import infer
 
     failures = 0
-    for item in db.execute(
-        "SELECT id FROM news WHERE status='accepted' ORDER BY id"
-    ).fetchall():
+    queue = db.execute(
+        "SELECT id,title FROM news WHERE status='accepted' ORDER BY id"
+    ).fetchall()
+    for index, item in enumerate(queue, 1):
+        if progress:
+            progress(index, len(queue), item["title"])
         try:
             with db.transaction():
                 row = db.execute(

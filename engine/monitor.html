@@ -1,0 +1,61 @@
+﻿<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ПСБ · Мониторинг событий</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#182640;font:15px/1.5 system-ui}header{background:#142646;color:white;padding:18px 5%;display:flex;justify-content:space-between}header b{color:#ff9452}main{max-width:1390px;margin:auto;padding:25px 4%}h1{font-size:30px;letter-spacing:-1px;margin:0}h2{font-size:18px;margin:0 0 16px}small,.muted{color:#596b82}select,input{font:inherit;border:1px solid #cbd5e1;border-radius:8px;padding:9px;background:white;max-width:100%}.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:22px 0}.cards div,section{background:white;border:1px solid #dce4ed;border-radius:13px;padding:19px}.cards strong{display:block;font-size:31px}.grid{display:grid;grid-template-columns:36% 1fr;gap:17px;align-items:start}section{min-width:0;overflow-wrap:anywhere}.step,details{padding:14px 0;border-top:1px solid #e4eaf0}.step b{font-size:16px}.tag{font-size:12px;padding:3px 9px;border-radius:12px;background:#edf1f6;display:inline-block}.ok{background:#d9f6eb;color:#006449}.warning,.running{background:#ffedd3;color:#914700}.error{background:#ffe4e4;color:#a21d32}summary{cursor:pointer;font-weight:600}details p{background:#f4f7fb;padding:12px;border-radius:8px}a{color:#1758a4}#issues{color:#a21d32}#list{margin-top:12px}#clock{font-variant-numeric:tabular-nums}#search{flex:1;min-width:100px}@media(max-width:820px){.grid{grid-template-columns:1fr}.cards{grid-template-columns:1fr 1fr}header{font-size:13px}}
+</style>
+<header><span><b>ПСБ</b> &nbsp; / &nbsp; События МСП</span><span id="connection">Подключение…</span></header>
+<main><div class="bar"><h1>Обработка новостей</h1><select id="runs" aria-label="История запусков"></select></div>
+<p id="clock"></p><div id="issues"></div><div class="cards" id="cards"></div>
+<div class="grid"><section><h2>Этапы запуска</h2><div id="steps"></div></section>
+<section><h2>Публикации в обработке этого запуска</h2>
+<div class="bar"><input id="search" placeholder="Заголовок, ИНН, источник…" aria-label="Поиск"><select id="filter" aria-label="Отбор"><option value="all">Все публикации</option><option value="pass">Прошли фильтр</option><option value="reject">Отсеяны</option><option value="pending">Ждут решения</option><option value="invalid">Есть отклонённое событие</option><option value="signal">Есть сигнал</option></select></div>
+<p class="muted">Раскройте заголовок, чтобы увидеть ключевые слова, цитату, результат сопоставления и рекомендации.</p><div id="list"></div></section></div></main>
+<script>
+const el=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+const stages={collect:'Сборщик',filter:'Фильтр',parse:'Парсер',map:'Маппер',validate:'Валидация',rules:'Правила',notify:'Уведомления'}
+const states={ok:'Готово',warning:'Есть ошибки',error:'Ошибка',running:'В работе',wait:'Ожидает'}
+const badge=(s,t)=>'<span class="tag '+s+'">'+esc(t)+'</span>',stamp=t=>new Date(t*1000).toLocaleString('ru-RU')
+let data,selected=new URLSearchParams(location.search).get('run')||'',signature=''
+function decision(n){return n.keywords?'pass':n.status==='parsed'?'reject':'pending'}
+function list(){
+ if(!data)return
+ const open=new Set([...document.querySelectorAll('details[open]')].map(x=>x.id))
+ const f=el('filter').value,q=el('search').value.toLowerCase()
+ const rows=data.news.filter(n=>JSON.stringify(n).toLowerCase().includes(q)&&(f==='all'||decision(n)===f||n.events.some(e=>f==='invalid'&&e.is_valid===0||f==='signal'&&e.products.length)))
+ el('list').innerHTML=(data.news.length?'<small>Показано '+rows.length+' из '+data.news.length+'</small>':'<p class="muted">В этом проходе очередь пуста. Число полученных записей и повторов видно у сборщика.</p>')+rows.map(n=>{
+ const d=decision(n),id='n'+n.id
+ return '<details id="'+id+'" '+(open.has(id)?'open':'')+'><summary>'+esc(n.title)+'<br><small>'+esc(n.source)+' · </small>'+badge(d==='pass'?'ok':'',({pass:'Прошла',reject:'Отсеяна',pending:'Ожидает'})[d])+' '+badge('',n.events.length+' событий')+'</summary>'+
+ (n.url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(n.url)+'">Источник</a> · ':'')+esc(n.status)+' · '+esc(n.keywords|| (d==='reject'?'Нет ключевых слов':'Нет совпадений в записи'))+
+ (n.status==='accepted'?'<p>Ожидает разбора или повторной попытки.</p>':'')+
+ (d==='pass'&&n.status==='parsed'&&!n.events.length?'<p>Парсер не выделил событий.</p>':'')+
+ n.events.map(e=>'<p><b>'+esc(e.event_type)+'</b> · '+esc(e.quote)+'<br>Маппер · '+esc(e.map_status)+' · ИНН '+esc(e.inn||'—')+'<br>Проверка · '+esc(e.reason||'ожидается')+'<br>'+e.products.map(esc).join('<br>')+'</p>').join('')+'</details>'
+ }).join('')
+}
+function draw(){
+ const n=data.news,passed=n.filter(x=>decision(x)==='pass').length,rejected=n.filter(x=>decision(x)==='reject').length
+ el('cards').innerHTML=[['В подборке',n.length],['Прошли фильтр',passed],['Отсеяны',rejected],['Выделено событий',n.reduce((a,x)=>a+x.events.length,0)]].map(([t,v])=>'<div>'+t+'<strong>'+v+'</strong></div>').join('')
+ el('issues').textContent=data.issues.join(' · ')
+ el('steps').innerHTML=Object.entries(stages).filter(([k])=>data.stage==='all'||k===data.stage).map(([k,title])=>{
+ const s=data.steps.find(x=>x.name===k)||{},state=s.state||'wait'
+ return '<div class="step"><div class="bar"><b>'+title+'</b>'+badge(state,states[state])+'</div><small>'+esc(s.target)+' '+(s.end?' · '+(s.end-s.start).toFixed(2)+' с':'')+'</small><br>'+esc(s.result)+'</div>'
+ }).join('')
+ list()
+}
+async function get(path){const r=await fetch(path);if(!r.ok)throw Error();return r.json()}
+async function poll(){
+ try{
+ const runs=await get('/runs'),select=el('runs')
+ const options='<option value="">Текущий рабочий цикл</option>'+runs.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.folder)+' · '+stamp(Number(r.id.split('-')[0])/1e9)+'</option>').join('')
+ if(select.innerHTML!==options){select.innerHTML=options;select.value=selected}
+ if(!runs.length){el('connection').textContent='Ожидаем первый запуск';return}
+ const current=runs.find(r=>r.id===selected)||runs.find(r=>r.folder==='live')||runs[0]
+ const next=await get('/run/'+current.id),key=JSON.stringify(next)
+ if(key!==signature){data=next;signature=key;draw()}
+ const left=Math.ceil(next.start+(next.interval||0)-Date.now()/1000)
+ el('clock').textContent=current.folder+' · '+stamp(next.start)+' · '+states[next.state]+(next.interval?' · Интервал '+next.interval+' с'+(left>0?' · По плану через '+Math.floor(left/60)+' мин '+left%60+' с':''):' · Разовый запуск')
+ el('connection').textContent='Обновлено '+new Date().toLocaleTimeString('ru-RU')
+ }catch{el('connection').textContent='Нет данных · повтор через 2 с'}
+}
+el('runs').onchange=e=>{selected=e.target.value;history.replaceState(null,'',selected?'?run='+encodeURIComponent(selected):'/');poll()}
+el('search').oninput=list;el('filter').onchange=list;poll();setInterval(poll,2000)
+</script></html>

@@ -37,5 +37,17 @@ services:
       - ./runtime/docker:/app/runtime
       - ./config:/app/config:ro
       - ./data:/app/data:ro
+  monitor:
+    image: psb-msp-app
+    depends_on:
+      app:
+        condition: service_started
+    command: ["python", "-m", "engine.monitor"]
+    environment:
+      MONITOR_BIND: 0.0.0.0
+    ports:
+      - "127.0.0.1:${MONITOR_PORT:-8080}:8080"
+    volumes:
+      - ./runtime/docker:/app/runtime:ro
 volumes:
   pgdata:

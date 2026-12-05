@@ -1,4 +1,5 @@
 import io
+import json
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -12,6 +13,9 @@ from engine.scheduler import ROOT, connect, cycle, read
 
 class Pipeline(unittest.TestCase):
     def setUp(self):
+        environment = patch.dict("os.environ", LLM_URL="")
+        environment.start()
+        self.addCleanup(environment.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.folder = Path(tmp.name)
@@ -33,6 +37,18 @@ class Pipeline(unittest.TestCase):
 
     def rows(self, query):
         return [tuple(r.values()) for r in self.db.execute(query)]
+
+    def test_monitor_snapshot(self):
+        self.tick(self.items)
+        path = next((self.folder / "monitor").glob("*.json"))
+        run = json.loads(path.read_text(encoding="utf8"))
+        self.assertEqual(run["state"], "ok")
+        self.assertEqual(len(run["steps"]), 7)
+        self.assertEqual(len(run["news"]), 11)
+        self.assertEqual(sum(bool(n["keywords"]) for n in run["news"]), 10)
+        self.assertEqual(
+            sum(len(e["products"]) for n in run["news"] for e in n["events"]), 8
+        )
 
     def test_demo_and_repeat(self):
         self.tick(self.items)
@@ -134,6 +150,13 @@ class Pipeline(unittest.TestCase):
         self.cfg["feeds"] = [{"name": "demo", "url": "https://example.invalid/rss"}]
         with patch("engine.collector.download", return_value=(xml.encode(), "utf8")):
             self.tick()
+            self.tick()
+        runs = sorted((self.folder / "monitor").glob("*.json"))
+        first, second = [json.loads(p.read_text(encoding="utf-8")) for p in runs]
+        self.assertEqual(first["feeds"][0]["received"], 1)
+        self.assertEqual(first["feeds"][0]["duplicates"], 0)
+        self.assertEqual(second["feeds"][0]["duplicates"], 1)
+        self.assertEqual(second["news"], [])
         self.assertEqual(
             self.rows("select potential_rub from companies"), [(15000000,)]
         )
@@ -171,17 +194,17 @@ class Pipeline(unittest.TestCase):
         actual = {r[0] for r in self.rows("select distinct event_type from stream")}
         self.assertEqual(actual, set(read(ROOT / "config/rules.yaml")))
 
-    def test_watch_repeats_every_ten_minutes(self):
+    def test_watch_repeats_every_five_minutes(self):
         args = ["main.py", "watch", "--out", str(self.folder / "watch")]
         with (
             patch("sys.argv", args),
             patch("engine.scheduler.cycle", return_value=0) as job,
-            patch("time.monotonic", side_effect=[0, 2, 600, 603]),
+            patch("time.monotonic", side_effect=[0, 2, 300, 303]),
             patch("time.sleep", side_effect=[None, KeyboardInterrupt]) as sleep,
         ):
             self.assertEqual(scheduler.main(), 0)
         self.assertEqual(job.call_count, 2)
-        self.assertEqual([c.args[0] for c in sleep.call_args_list], [598, 597])
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [298, 297])
 
     def test_terminal_and_retry(self):
         with (

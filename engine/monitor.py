@@ -1,0 +1,189 @@
+"""Read-only local dashboard and per-cycle snapshots."""
+
+import json
+import logging
+import os
+import time
+import uuid
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parents[1] / "runtime"
+
+
+def public_url(url):
+    try:
+        parsed = urlsplit(url)
+        if parsed.scheme in ("http", "https") and parsed.hostname:
+            return f"{parsed.scheme}://{parsed.hostname}{parsed.path}"
+    except ValueError:
+        pass
+    return ""
+
+
+class Trace:
+    def __init__(self, db, folder, cfg, registry, stage):
+        self.db = db
+        self.path = folder / "monitor" / f"{time.time_ns()}-{uuid.uuid4().hex}.json"
+        self.data = {
+            "start": time.time(),
+            "interval": cfg.get("_watch_interval"),
+            "stage": stage,
+            "steps": [],
+            "feeds": [],
+            "news": [],
+            "issues": [],
+            "state": "running",
+        }
+        self.targets = {
+            "collect": ", ".join(public_url(f["url"]) for f in cfg["feeds"])
+            or "JSON / demo",
+            "filter": "news → config/rules.yaml",
+            "parse": public_url(os.getenv("LLM_URL", "")) or "Локальные шаблоны",
+            "map": str(registry),
+            "validate": "Реестр, дата, доверие и противоречия",
+            "rules": "config/rules.yaml → triggers",
+            "notify": "CSV, JSONL и консоль",
+        }
+        self.last = db.execute("SELECT coalesce(max(id),0) AS n FROM news").fetchone()[
+            "n"
+        ]
+        self.retry = {
+            r["id"] for r in db.execute("SELECT id FROM news WHERE status='accepted'")
+        }
+        self.queued = [
+            r["id"]
+            for r in db.execute(
+                "SELECT id FROM news WHERE status IN ('new','accepted')"
+            )
+        ]
+        self.save()
+
+    def progress(self, index, total, title):
+        self.data["steps"][-1]["result"] = f"{index} / {total} · {title}"
+        self.save()
+
+    def save(self):
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(
+                json.dumps(self.data, ensure_ascii=False, default=str), encoding="utf8"
+            )
+            tmp.replace(self.path)
+        except OSError:
+            logging.getLogger(__name__).exception("Monitor snapshot unavailable")
+
+    @contextmanager
+    def step(self, name):
+        step = {
+            "name": name,
+            "target": self.targets[name],
+            "start": time.time(),
+            "state": "running",
+        }
+        self.data["steps"].append(step)
+        before = len(self.data["issues"])
+        self.save()
+        try:
+            yield
+            self.observe(name, step)
+            step["state"] = "warning" if len(self.data["issues"]) > before else "ok"
+        except Exception as exc:
+            step["state"] = "error"
+            self.data["state"] = "error"
+            self.data["issues"].append(type(exc).__name__)
+            raise
+        finally:
+            step["end"] = time.time()
+            self.save()
+
+    def observe(self, name, step):
+        db = self.db
+        rows = db.execute(
+            """SELECT id,title,url,source,status,keywords FROM news
+            WHERE id>%s OR id=ANY(%s) ORDER BY id""",
+            (self.last, self.queued),
+        ).fetchall()
+        news = {r["id"]: dict(r, url=public_url(r["url"]), events=[]) for r in rows}
+        for event in db.execute(
+            """SELECT e.news_id,e.event_type,e.quote,e.inn,e.map_status,e.reason,e.is_valid,
+            ARRAY(SELECT t.product || ' · ' || t.inn FROM triggers t WHERE t.event_id=e.id AND t.active=1) AS products
+            FROM events e WHERE e.news_id=ANY(%s) ORDER BY e.id""",
+            (list(news),),
+        ):
+            news[event["news_id"]]["events"].append(event)
+        self.data["news"] = list(news.values())
+        if name == "collect":
+            step["result"] = f"Новых публикаций: {sum(i > self.last for i in news)}"
+            for feed in self.data["feeds"]:
+                step["result"] += (
+                    f" · {feed['source']}: получено {feed['received']},"
+                    f" уже в базе {feed['duplicates']}"
+                )
+        elif name == "filter":
+            batch = [r for r in rows if r["id"] not in self.retry]
+            step["result"] = (
+                f"Прошли: {sum(bool(r['keywords']) for r in batch)} · Отсеяны: {sum(r['keywords'] == '' for r in batch)}"
+            )
+        elif name == "parse":
+            step["result"] = (
+                f"Событий в подборке: {sum(len(r['events']) for r in news.values())}"
+            )
+        elif name in ("map", "validate"):
+            field = "map_status" if name == "map" else "status"
+            counts = db.execute(
+                f"SELECT {field} AS label,count(*) AS n FROM events GROUP BY {field}"
+            ).fetchall()
+            step["result"] = "Вся база · " + (
+                ", ".join(f"{r['label']}: {r['n']}" for r in counts) or "0 событий"
+            )
+        elif name == "rules":
+            step["result"] = (
+                f"Активных сигналов в базе: {db.execute('SELECT count(*) AS n FROM stream').fetchone()['n']}"
+            )
+        else:
+            step["result"] = f"Новых уведомлений: {self.sent}"
+
+
+def snapshots():
+    return sorted(ROOT.glob("*/monitor/*.json"), key=lambda p: p.name, reverse=True)[
+        :100
+    ]
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_request(self, code="-", size="-"):
+        if code != 200:
+            super().log_request(code, size)
+
+    def do_GET(self):
+        path = urlsplit(self.path).path
+        mime = "application/json"
+        if path == "/":
+            body = Path(__file__).with_name("monitor.html").read_bytes()
+            mime = "text/html"
+        elif path == "/runs":
+            body = json.dumps(
+                [{"id": p.name, "folder": p.parents[1].name} for p in snapshots()]
+            ).encode()
+        else:
+            file = next((p for p in snapshots() if path == "/run/" + p.name), None)
+            if not file:
+                self.send_error(404)
+                return
+            body = file.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+if __name__ == "__main__":
+    ThreadingHTTPServer(
+        (os.getenv("MONITOR_BIND", "127.0.0.1"), 8080), Handler
+    ).serve_forever()

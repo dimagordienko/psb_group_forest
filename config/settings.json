@@ -4,7 +4,7 @@
  "confirmed_urls": [],
  "blocked_urls": [],
  "max_age_days": 30,
- "interval_seconds": 600,
+ "interval_seconds": 300,
  "registry_auto_update": false,
  "registry_check_seconds": 86400
 }

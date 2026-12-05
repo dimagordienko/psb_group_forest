@@ -24,6 +24,7 @@ from . import (
 )
 from .contracts import Settings
 from .database import schema_for, upgrade
+from .monitor import Trace
 
 logger = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,23 +60,31 @@ def connect(folder, migrate=True):
 def cycle(db, folder, registry, cfg, items=(), stage="all", now=None):
     now = now or datetime.now(timezone.utc)
     policy = read(ROOT / "config/rules.yaml")
+    trace = Trace(db, folder, cfg, registry, stage)
     errors = 0
     if stage in ("all", "collect"):
-        with db.transaction():
-            for item in items:
-                collector.save(db, item)
-        for feed in cfg["feeds"]:
-            try:
-                with db.transaction():
-                    collector.feed(db, feed)
-            except Exception:
-                logger.exception("Ошибка ленты %s", feed.get("name"))
-                errors += 1
+        with trace.step("collect"):
+            with db.transaction():
+                for item in items:
+                    collector.save(db, item)
+            for feed in cfg["feeds"]:
+                try:
+                    with db.transaction():
+                        stats = collector.feed(db, feed)
+                    trace.data["feeds"].append(stats)
+                except Exception:
+                    logger.exception("Ошибка ленты %s", feed.get("name"))
+                    trace.data["issues"].append(f"Ошибка источника {feed.get('name')}")
+                    errors += 1
     if stage in ("all", "filter"):
-        with db.transaction():
+        with trace.step("filter"), db.transaction():
             filter.run(db, policy)
     if stage in ("all", "parse"):
-        errors += parser.run(db, policy)
+        with trace.step("parse"):
+            failed = parser.run(db, policy, progress=trace.progress)
+            errors += failed
+            if failed:
+                trace.data["issues"].append(f"Ошибок разбора: {failed}. Новости остались в очереди.")
     jobs = {
         "map": lambda: mapper.run(db, registry),
         "validate": lambda: validator.run(db, cfg, now),
@@ -84,9 +93,13 @@ def cycle(db, folder, registry, cfg, items=(), stage="all", now=None):
     with db.transaction():
         for name, job in jobs.items():
             if stage in ("all", name):
-                job()
+                with trace.step(name):
+                    job()
     if stage in ("all", "notify"):
-        output.run(db, folder)
+        with trace.step("notify"):
+            trace.sent = output.run(db, folder)
+    trace.data.update(state="warning" if errors else "ok", end=time.time())
+    trace.save()
     for table, field in [
         ("news", "status"),
         ("events", "status"),
@@ -120,7 +133,7 @@ def main():
     registry = args.registry or ROOT / "data" / (
         "demo.csv" if sample else "registry.csv"
     )
-    interval = 600
+    interval = 300
     updater = None
     next_registry_check = float("-inf")
     upgrade(folder)
@@ -150,6 +163,8 @@ def main():
             )
             if interval < 1:
                 raise ValueError("Интервал должен быть положительным")
+            if args.command == "watch":
+                cfg["_watch_interval"] = interval
             now = datetime.now(timezone.utc)
             items = read(args.input) if args.input else []
             if sample:

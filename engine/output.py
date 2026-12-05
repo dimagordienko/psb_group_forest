@@ -23,6 +23,7 @@ def export(db, path, query):
 
 
 def run(db, folder):
+    sent = 0
     export(
         db,
         folder / "companies.csv",
@@ -34,6 +35,7 @@ def run(db, folder):
         message = json.dumps(dict(row), ensure_ascii=False)
         with (folder / "notifications.jsonl").open("a", encoding="utf-8") as f:
             f.write(message + "\n")
+        sent += 1
         print(message, flush=True)
         with db.transaction():
             db.execute(
@@ -41,3 +43,4 @@ def run(db, folder):
                 (row["id"],),
             )
     export(db, folder / "stream.csv", "SELECT * FROM stream ORDER BY id DESC")
+    return sent

@@ -79,12 +79,17 @@ def save(db, item):
 
 def feed(db, cfg):
     root = ET.fromstring(download(cfg["url"])[0])
-    for item in root.findall(".//item") + root.findall("{*}entry"):
+    entries = root.findall(".//item") + root.findall("{*}entry")
+    stats = {"source": cfg["name"], "received": len(entries), "duplicates": 0}
+    for item in entries:
         link = item.find("{*}link")
         if link is None:
             continue
         url = (link.get("href") or link.text or "").strip()
-        if not url or db.execute("SELECT 1 FROM news WHERE url=%s", (url,)).fetchone():
+        if not url:
+            continue
+        if db.execute("SELECT 1 FROM news WHERE url=%s", (url,)).fetchone():
+            stats["duplicates"] += 1
             continue
 
         def field(*names, item=item):
@@ -112,3 +117,4 @@ def feed(db, cfg):
                     "published": field("pubDate", "published", "updated", "date"),
                 },
             )
+    return stats
