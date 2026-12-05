@@ -8,7 +8,7 @@ import uuid
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1] / "runtime"
 
@@ -17,7 +17,15 @@ def public_url(url):
     try:
         parsed = urlsplit(url)
         if parsed.scheme in ("http", "https") and parsed.hostname:
-            return f"{parsed.scheme}://{parsed.hostname}{parsed.path}"
+            address = f"{parsed.scheme}://{parsed.hostname}{parsed.path}"
+            if (
+                address
+                == "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html"
+            ):
+                number = parse_qs(parsed.query).get("reestrNumber", [""])[0]
+                if number.isascii() and number.isdecimal():
+                    return f"{address}?{urlencode({'reestrNumber': number})}"
+            return address
     except ValueError:
         pass
     return ""
@@ -116,7 +124,7 @@ class Trace:
             self.queued.extend(revised.difference(self.queued))
             self.retry.difference_update(revised)
         rows = db.execute(
-            """SELECT id,title,url,source,status,keywords,parse_after,parse_error FROM news
+            """SELECT id,title,url,source,published,status,keywords,parse_after,parse_error FROM news
             WHERE id>%s OR id=ANY(%s) ORDER BY id""",
             (self.last, self.queued),
         ).fetchall()
@@ -173,9 +181,21 @@ class Trace:
 
 
 def snapshots():
-    return sorted(ROOT.glob("*/monitor/*.json"), key=lambda p: p.name, reverse=True)[
-        :100
-    ]
+    ordered = sorted(ROOT.glob("*/monitor/*.json"), key=lambda p: p.name, reverse=True)
+    groups = {"live": [], "history": [], "eis": []}
+    for path in ordered:
+        folder = path.parents[1].name
+        category = (
+            "eis"
+            if folder.startswith("eis-week-")
+            else "history"
+            if folder.startswith("rbc-history-")
+            else "live"
+        )
+        group = groups[category]
+        if len(group) < 100:
+            group.append(path)
+    return [path for group in groups.values() for path in group]
 
 
 class Handler(BaseHTTPRequestHandler):

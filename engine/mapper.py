@@ -38,6 +38,10 @@ class Registry:
             ):
                 raise ValueError("Проверьте заголовок CSV реестра")
             for row in rows:
+                if candidates is not None:
+                    inns, subjects, sectors = candidates
+                    if not subjects and not sectors and row["inn"].strip() not in inns:
+                        continue
                 c = {
                     k: row[k].strip()
                     for k in ("inn", "name", "active", "okved", "region")
@@ -98,6 +102,8 @@ def matches_sector(company, sectors):
 
 def run(db, path):
     events = db.execute("SELECT * FROM events").fetchall()
+    if not events:
+        return
     candidates = (
         {e["claimed_inn"] for e in events if e["claimed_inn"]},
         {norm(e["subject"]) for e in events if e["subject"] and not e["claimed_inn"]},
