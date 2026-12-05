@@ -7,7 +7,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-from engine import demo, mapper, scheduler, scoring
+from engine import demo, mapper, parser, scheduler, scoring
+from engine.llm import ModelError, ProviderUnavailable
 from engine.scheduler import ROOT, connect, cycle, read
 
 
@@ -260,3 +261,67 @@ class Pipeline(unittest.TestCase):
             self.tick(self.items[:1])
             model.assert_called_once()
         self.assertEqual(self.rows("select distinct status from news"), [("parsed",)])
+
+    def test_parser_stops_retrying_failed_article_until_revision(self):
+        rules = read(ROOT / "config/rules.yaml")
+        first = self.items[0]
+        self.tick([first], stage="collect")
+        self.tick(stage="filter")
+        with (
+            patch(
+                "engine.llm.infer", side_effect=ModelError("unsupported quote")
+            ) as model,
+            self.assertLogs("engine.parser", level="WARNING"),
+        ):
+            self.assertEqual(parser.run(self.db, rules, now=self.now), 1)
+            self.assertEqual(
+                parser.run(self.db, rules, now=self.now + timedelta(minutes=5)), 0
+            )
+            self.assertEqual(
+                parser.run(self.db, rules, now=self.now + timedelta(minutes=15)), 1
+            )
+            self.assertEqual(
+                parser.run(self.db, rules, now=self.now + timedelta(days=1)), 0
+            )
+        self.assertEqual(model.call_count, 2)
+        self.assertEqual(
+            self.rows("select status,parse_attempts from news"), [("parse_failed", 2)]
+        )
+        self.assertEqual(self.rows("select count(*) from events"), [(0,)])
+        self.tick(
+            [dict(first, body=first.get("body", "") + " Уточнение.")], stage="collect"
+        )
+        self.assertEqual(
+            self.rows("select status,parse_attempts,parse_error from news"),
+            [("new", 0, None)],
+        )
+
+    def test_parser_defers_queue_on_rate_limit_without_consuming_attempt(self):
+        rules = read(ROOT / "config/rules.yaml")
+        self.tick(self.items[:2], stage="collect")
+        self.tick(stage="filter")
+        with (
+            patch(
+                "engine.llm.infer",
+                side_effect=ProviderUnavailable("LLM HTTP 429", 1800),
+            ) as model,
+            self.assertLogs("engine.parser", level="INFO"),
+        ):
+            self.assertEqual(parser.run(self.db, rules, now=self.now), 1)
+            self.assertEqual(
+                parser.run(self.db, rules, now=self.now + timedelta(minutes=29)), 0
+            )
+        model.assert_called_once()
+        self.assertEqual(
+            self.rows("select status,parse_attempts from news order by id"),
+            [("accepted", 0), ("accepted", 0)],
+        )
+        with patch("engine.llm.infer", return_value=[]) as model:
+            self.assertEqual(
+                parser.run(self.db, rules, now=self.now + timedelta(minutes=30)), 0
+            )
+        self.assertEqual(model.call_count, 2)
+        self.assertEqual(
+            self.rows("select distinct status,parse_after from news"),
+            [("parsed", None)],
+        )

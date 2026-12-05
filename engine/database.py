@@ -252,7 +252,10 @@ def _update_news(cur, item, prior, retracted):
         UPDATE news SET title = %(title)s, body = %(body)s, published = %(published)s,
             case_ref = %(case_ref)s,
             status = CASE WHEN %(reset)s THEN %(status)s ELSE status END,
-            keywords = CASE WHEN %(reset)s THEN NULL ELSE keywords END
+            keywords = CASE WHEN %(reset)s THEN NULL ELSE keywords END,
+            parse_attempts = CASE WHEN %(reset)s THEN 0 ELSE parse_attempts END,
+            parse_after = CASE WHEN %(reset)s THEN NULL ELSE parse_after END,
+            parse_error = CASE WHEN %(reset)s THEN NULL ELSE parse_error END
         WHERE id = %(news_id)s
         """,
         dict(item, news_id=news_id, reset=reset, status="retracted" if retracted else "new"),

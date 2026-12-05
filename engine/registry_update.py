@@ -169,7 +169,9 @@ def refresh(root):
     if active and release.key == active.key and output.is_file():
         logger.info("FNS registry is up to date")
         return
-    result = registry_loader.run([release.url], output, output.parent / "cache")
+    result = registry_loader.run(
+        [release.url], output, output.parent / "cache", quarantine_conflicts=True
+    )
     if result or not output.is_file():
         raise RuntimeError("FNS import incomplete; active registry unchanged")
     with output.open(encoding="utf-8") as stream:

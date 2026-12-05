@@ -85,7 +85,7 @@ def cycle(db, folder, registry, cfg, items=(), stage="all", now=None):
             errors += failed
             if failed:
                 trace.data["issues"].append(
-                    f"Ошибок разбора: {failed}. Новости остались в очереди."
+                    f"Ошибок разбора: {failed}. Причины и сроки повтора указаны в карточках."
                 )
     jobs = {
         "map": lambda: mapper.run(db, registry),

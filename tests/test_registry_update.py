@@ -23,7 +23,8 @@ class RegistryUpdate(unittest.TestCase):
             updater.parse_catalog(html.replace(NEW.url, "https://example.com/new.zip"))
 
     def test_partial_update_preserves_previous_snapshot_and_retries(self):
-        def import_release(_urls, output, _cache):
+        def import_release(_urls, output, _cache, *, quarantine_conflicts):
+            self.assertTrue(quarantine_conflicts)
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_text("inn,name\n7700000016,Example\n", encoding="utf-8")
             return importer.call_count == 2

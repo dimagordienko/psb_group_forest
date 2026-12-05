@@ -27,6 +27,8 @@ function list(){
  return '<details id="'+id+'" '+(open.has(id)?'open':'')+'><summary>'+esc(n.title)+'<br><small>'+esc(n.source)+' · </small>'+badge(d==='pass'?'ok':'',({pass:'Прошла',reject:'Отсеяна',pending:'Ожидает'})[d])+' '+badge('',n.events.length+' событий')+'</summary>'+
  (n.url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(n.url)+'">Источник</a> · ':'')+esc(n.status)+' · '+esc(n.keywords|| (d==='reject'?'Нет ключевых слов':'Нет совпадений в записи'))+
  (n.status==='accepted'?'<p>Ожидает разбора или повторной попытки.</p>':'')+
+ (n.status==='parse_failed'?'<p>Повторные попытки исчерпаны.</p>':'')+
+ (n.parse_error?'<p>'+esc(n.parse_error)+(n.parse_after?'<br>Повтор не раньше '+esc(new Date(n.parse_after).toLocaleString('ru-RU')):'')+'</p>':'')+
  (d==='pass'&&n.status==='parsed'&&!n.events.length?'<p>Парсер не выделил событий.</p>':'')+
  n.events.map(e=>'<p><b>'+esc(e.event_type)+'</b> · '+esc(e.quote)+'<br>Маппер · '+esc(e.map_status)+' · ИНН '+esc(e.inn||'—')+'<br>Проверка · '+esc(e.reason||'ожидается')+'<br>'+e.products.map(esc).join('<br>')+'</p>').join('')+'</details>'
  }).join('')

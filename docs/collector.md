@@ -92,3 +92,16 @@ ORDER BY source;
 ```
 
 `deferred` означает, что достигнут лимит страниц на цикл и продолжение сохранено. `failed` означает ошибку и повтор с сохранённой страницы. `skipped` учитывает пропущенные записи с неполными реквизитами, `warnings` — переход на доступный текст ленты при ошибке чтения статьи. `last_success_at` обновляется по завершении полного обхода.
+
+## Историческая выборка РБК
+
+`engine.history_loader` обходит публичный поиск РБК по дням. По умолчанию он запрашивает публикации о контрактах и тендерах и сохраняет до трёх открытых результатов на каждый день и запрос. Это выборка по поиску. Для другой темы передайте `--query` несколько раз, а для изменения размера выборки укажите `--per-query`. Проверяется дата публикации по Москве. Готовые дни сохраняются в кэше рядом с выходным файлом и переиспользуются при повторе команды.
+
+```powershell
+Set-Location D:\Hacaton
+docker compose run --rm --no-deps app python -m engine.history_loader --from 2026-11-06 --to 2026-12-05 --out /app/runtime/rbc-history/publications.json
+'{"feeds":[]}' | Set-Content .\runtime\docker\rbc-history\settings.json -Encoding utf8
+docker compose run --rm --no-deps app python main.py once --input /app/runtime/rbc-history/publications.json --settings /app/runtime/rbc-history/settings.json --out /app/runtime/rbc-history-replay
+```
+
+Файлы сохраняются в `D:\Hacaton\runtime\docker`. Повторный прогон с тем же абсолютным `--out` использует ту же изолированную схему PostgreSQL и не добавляет старые URL повторно. Для независимой проверки используйте новый `--out`. При показе реальных триггеров пригодность публикации проверяют по исходному материалу, а доверие задают в конфигурации прогона, например через `confirmed_urls` для конкретных проверенных URL. Маппер использует активный снимок ФНС.

@@ -116,7 +116,7 @@ class Trace:
             self.queued.extend(revised.difference(self.queued))
             self.retry.difference_update(revised)
         rows = db.execute(
-            """SELECT id,title,url,source,status,keywords FROM news
+            """SELECT id,title,url,source,status,keywords,parse_after,parse_error FROM news
             WHERE id>%s OR id=ANY(%s) ORDER BY id""",
             (self.last, self.queued),
         ).fetchall()
@@ -150,8 +150,11 @@ class Trace:
                 f"Прошли: {sum(news[r['id']]['passed'] for r in batch)} · Отсеяны: {sum(not news[r['id']]['passed'] for r in batch)}"
             )
         elif name == "parse":
+            waiting = sum(r["status"] == "accepted" for r in rows)
+            stopped = sum(r["status"] == "parse_failed" for r in rows)
             step["result"] = (
                 f"Событий в подборке: {sum(len(r['events']) for r in news.values())}"
+                f" · В очереди: {waiting} · Разбор остановлен: {stopped}"
             )
         elif name in ("map", "validate"):
             field = "map_status" if name == "map" else "status"

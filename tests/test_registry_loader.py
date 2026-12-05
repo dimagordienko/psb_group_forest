@@ -18,6 +18,28 @@ XML = """<Файл><Документ ИдДок="1">
 
 
 class Loader(unittest.TestCase):
+    def test_official_snapshot_quarantines_conflicts_and_preserves_other_rows(self):
+        conflicting = XML.replace('ОГРН="123"', 'ОГРН="456"')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            archive = root / "batch.zip"
+            with ZipFile(archive, "w") as out:
+                out.writestr("first.xml", XML)
+                out.writestr("second.xml", conflicting)
+            output = root / "registry.csv"
+            cache = root / "cache"
+            with self.assertRaisesRegex(ValueError, "Conflicting rows"):
+                run([str(archive)], output, cache)
+            self.assertFalse(output.exists())
+            with self.assertLogs(level="WARNING"):
+                self.assertEqual(
+                    run([str(archive)], output, cache, quarantine_conflicts=True), 0
+                )
+            self.assertEqual(set(Registry(output).by_id), {"500100732259"})
+            self.assertEqual(
+                (root / "conflicting-inn.txt").read_text().splitlines(), ["7700000016"]
+            )
+
     def test_interrupted_download_resumes(self):
         class Response(io.BytesIO):
             def __init__(self, value, status, headers):

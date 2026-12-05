@@ -46,7 +46,7 @@ class MigrationTests(unittest.TestCase):
         upgrade(self.folder)
         cfg = config(self.folder)
         command.check(cfg)
-        command.downgrade(cfg, "-2")
+        command.downgrade(cfg, "0001")
         self.assertEqual(
             self.db.execute("SELECT version_num FROM alembic_version").fetchone(),
             ("0001",),
@@ -58,7 +58,7 @@ class MigrationTests(unittest.TestCase):
         )
         self.assertEqual(
             self.db.execute("SELECT version_num FROM alembic_version").fetchone(),
-            ("0003",),
+            ("0004",),
         )
         self.assertEqual(
             self.db.execute("SELECT url,title FROM publication_revisions").fetchall(),

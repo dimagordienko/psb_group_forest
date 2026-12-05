@@ -140,7 +140,7 @@ def download(url, target):
     partial.replace(target)
 
 
-def publish(parts, output):
+def publish(parts, output, *, quarantine_conflicts=False):
     if not parts:
         return
     # Partition by INN so duplicate checks require only one bucket in memory.
@@ -159,21 +159,37 @@ def publish(parts, output):
                     for row in csv.DictReader(stream):
                         writers[int(row["inn"]) % len(paths)].writerow(row)
 
+        conflicts = set()
+
         def combined():
             for path in paths:
                 merged = {}
                 with path.open(encoding="utf-8", newline="") as stream:
                     for row in csv.DictReader(stream, fieldnames=FIELDS):
-                        if merged.setdefault(row["inn"], row) != row:
-                            raise ValueError(
-                                f"Conflicting rows for {row['inn']}. Use a single snapshot."
-                            )
-                yield from merged.values()
+                        inn = row["inn"]
+                        if merged.setdefault(inn, row) != row:
+                            if not quarantine_conflicts:
+                                raise ValueError(
+                                    f"Conflicting rows for {inn}. Use a single snapshot."
+                                )
+                            conflicts.add(inn)
+                yield from (row for inn, row in merged.items() if inn not in conflicts)
 
         save_csv(output, combined())
+        if quarantine_conflicts:
+            report = output.with_name("conflicting-inn.txt")
+            temporary = report.with_suffix(".tmp")
+            temporary.write_text(
+                "".join(f"{inn}\n" for inn in sorted(conflicts)), encoding="ascii"
+            )
+            temporary.replace(report)
+            logger.warning(
+                "Excluded %s conflicting INNs from the official snapshot",
+                len(conflicts),
+            )
 
 
-def run(inputs, output, cache):
+def run(inputs, output, cache, *, quarantine_conflicts=False):
     cache.mkdir(parents=True, exist_ok=True)
     output.parent.mkdir(parents=True, exist_ok=True)
     parts, failures = [], 0
@@ -235,7 +251,7 @@ def run(inputs, output, cache):
             logger.error("%s: %s", source, exc)
             failures += 1
     if parts:
-        publish(parts, output)
+        publish(parts, output, quarantine_conflicts=quarantine_conflicts)
     return int(bool(failures))
 
 

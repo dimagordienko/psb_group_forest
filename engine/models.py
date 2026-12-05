@@ -36,6 +36,9 @@ news = sa.Table(
     txt("status", default="new"),
     txt("keywords"),
     txt("case_ref", default=""),
+    sa.Column("parse_attempts", sa.Integer, nullable=False, server_default="0"),
+    sa.Column("parse_after", sa.DateTime(timezone=True)),
+    txt("parse_error"),
     sa.Column(
         "content_fingerprint", sa.Text, sa.Computed(content_fingerprint, persisted=True)
     ),

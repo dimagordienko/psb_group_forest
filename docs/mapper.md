@@ -50,3 +50,17 @@ docker compose exec -T app python -m engine.registry_update --check
 Чтобы импортировать текущую версию один раз, выполните python -m engine.registry_update. В контейнере команда выглядит как docker compose exec -T app python -m engine.registry_update. Не запускайте ручной импорт одновременно с автоматическим в том же каталоге. Без параметров версии и указатель active.json сохраняются в runtime/registry, в Docker это runtime/docker/registry на хосте. У старых версий сохраняются архив, кэш и CSV. Планируйте свободное место перед первым импортом.
 
 На следующем проходе маппер использует активную версию. Пока её нет, берётся data/registry.csv. Явный --registry выбирает указанный файл и отключает автоматическое обновление для этого запуска. Режим demo использует тестовый реестр.
+
+### Загрузка на диск D через запущенный Docker
+
+~~~powershell
+Set-Location D:\Hacaton
+docker compose exec -T app python -m engine.registry_update --check
+docker compose exec -T app python -m engine.registry_update
+Get-Content .\runtime\docker\registry\active.json
+Get-ChildItem .\runtime\docker\registry -Filter registry.csv -Recurse
+~~~
+
+Первая команда загрузчика читает каталог ФНС. Вторая скачивает выбранную по каталогу выгрузку и преобразует её в CSV. Архив, кэш и CSV сохраняются в `D:\Hacaton\runtime\docker\registry`. Повторите вторую команду после прерывания, чтобы использовать уже сохранённые данные. `active.json` появляется после завершения импорта. Запущенный `watch` подхватывает эту версию на следующем цикле, если он запущен без `--registry`.
+
+В одном официальном выпуске встречаются разные строки с одинаковым ИНН. Автообновление исключает такие ИНН из CSV и записывает их в `conflicting-inn.txt` рядом со снимком. Остальные записи доступны мапперу. Совпадающие строки объединяются. Ручное объединение произвольных файлов через `engine.registry_loader` сохраняет строгую проверку конфликтов.
