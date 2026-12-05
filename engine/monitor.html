@@ -5,7 +5,7 @@
 <p id="clock"></p><div id="issues"></div><div class="cards" id="cards"></div><p id="funnel"></p>
 <div class="grid"><section><h2>Этапы запуска</h2><div id="steps"></div></section>
 <section><h2>Публикации запуска</h2>
-<div class="bar"><input id="search" placeholder="Заголовок, ИНН, источник…" aria-label="Поиск"><select id="filter" aria-label="Отбор"><option value="all">Все публикации</option><option value="pass">Прошли фильтр</option><option value="reject">Отсеяны</option><option value="pending">Ждут решения</option><option value="mapped">Найдено юрлицо</option><option value="ambiguous">Несколько кандидатов</option><option value="invalid">Есть отклонённое событие</option><option value="signal">Есть сигнал</option></select></div>
+<div class="bar"><label class="company-search"><span class="lens" aria-hidden="true"></span><input id="search" type="search" placeholder="Заголовок, ИНН или источник" aria-label="Поиск публикаций по заголовку, ИНН или источнику"></label><select id="filter" aria-label="Отбор"><option value="all">Все публикации</option><option value="pass">Прошли фильтр</option><option value="reject">Отсеяны</option><option value="pending">Ждут решения</option><option value="mapped">Найдено юрлицо</option><option value="ambiguous">Несколько кандидатов</option><option value="invalid">Есть отклонённое событие</option><option value="signal">Есть сигнал</option></select></div>
 <p class="muted">Раскройте заголовок, чтобы увидеть ключевые слова, цитату, результат сопоставления и рекомендации.</p><div id="list"></div></section></div></main>
 <script>
 const el=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
