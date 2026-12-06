@@ -5,6 +5,7 @@ import json
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 import psycopg
 from psycopg import sql
@@ -13,6 +14,7 @@ from psycopg.rows import dict_row
 from . import validator
 from .contracts import Settings
 from .database import ROOT, database_url, schema_for
+from .document_evidence import EvidenceIndex, load_archive, verify_receipts
 
 
 def queue(db):
@@ -66,7 +68,7 @@ def candidate_rows(db, news_ids):
     # An unconfirmed cancellation or competing primary may affect other publications.
     return db.execute(
         """
-        SELECT e.*, n.source,n.url,n.published,n.case_ref,n.status AS news_status
+        SELECT e.*, n.source,n.url,n.title,n.body,n.published,n.case_ref,n.status AS news_status
         FROM events e JOIN news n ON n.id=e.news_id
         WHERE (e.event_type, coalesce(e.inn,'')) IN (
             SELECT event_type, coalesce(inn,'') FROM events WHERE news_id=ANY(%s)
@@ -80,7 +82,9 @@ def summary(db, cfg, now):
     publications = queue(db)
     queued_ids = {row["id"] for row in publications}
     groups = defaultdict(list)
-    for event in candidate_rows(db, list(queued_ids)) if queued_ids else ():
+    rows = candidate_rows(db, list(queued_ids)) if queued_ids else []
+    verify_receipts(rows, cfg, now)
+    for event in rows:
         groups[validator._fact_key(event)].append(event)
     counts = Counter()
     for group in groups.values():
@@ -125,7 +129,7 @@ def document_links(docs, case_ref):
     return list(links.values())
 
 
-def preview(db, url, cfg, now):
+def preview(db, url, cfg, now, index=None):
     publication = db.execute(
         "SELECT id,source,url,title,body,published,case_ref,status FROM news WHERE url=%s",
         (url,),
@@ -133,6 +137,7 @@ def preview(db, url, cfg, now):
     if not publication or publication["status"] != "parsed":
         raise ValueError("По ссылке нет действующей разобранной публикации.")
     rows = candidate_rows(db, [publication["id"]])
+    verify_receipts(rows, cfg, now)
     targets = [e for e in rows if e["news_id"] == publication["id"]]
     if not targets:
         raise ValueError("В публикации нет извлечённых событий.")
@@ -192,6 +197,10 @@ def preview(db, url, cfg, now):
             )
 
             row["document_candidates"] = document_links(docs, event["case_ref"])
+            if index is not None:
+                row["document_check"] = index.assess(
+                    event, now, cfg["blocked_urls"], cfg["max_age_days"]
+                )
             events.append(row)
         else:
             related.append(row)
@@ -228,6 +237,68 @@ def save_reviewed_settings(path, cfg, url):
         file.write(json.dumps(updated, ensure_ascii=False, indent=2) + "\n")
 
 
+def evidence_report(db, index, cfg, now, sources=()):
+    rows = db.execute(
+        """SELECT e.*,n.title,n.body,n.source,n.url,n.published,n.case_ref,n.status AS news_status
+           FROM events e JOIN news n ON e.news_id=n.id
+           WHERE n.status='parsed' AND (cardinality(%s::text[])=0 OR n.source=ANY(%s::text[]))
+           ORDER BY e.id""",
+        (list(sources), list(sources)),
+    )
+    results = []
+    counts = Counter()
+    for event in rows:
+        check = index.assess(event, now, cfg["blocked_urls"], cfg["max_age_days"])
+        counts[check["result"]] += 1
+        results.append(
+            dict(
+                event_id=event["id"],
+                url=event["url"],
+                source=event["source"],
+                event_type=event["event_type"],
+                inn=event["inn"],
+                **check,
+            )
+        )
+    return {
+        "as_of": now.isoformat(),
+        "events": len(results),
+        "counts": dict(counts),
+        "decisions": results,
+    }
+
+
+def save_fact_settings(path, cfg, report, paths, corpus=()):
+    receipts = []
+    for event in report["events"]:
+        check = event["document_check"]
+        if check["result"] != "primary_fields_match":
+            continue
+        for doc in check["documents"]:
+            if doc["result"] == "primary_fields_match":
+                receipts.append(
+                    {
+                        "revision_sha256": check["revision_sha256"],
+                        "document_sha256": doc["sha256"],
+                        "document_url": doc["url"],
+                        "archive": str(paths[doc["sha256"]].resolve()),
+                        "corpus": sorted(
+                            {str(p.resolve()) for p in (corpus or paths.values())}
+                        ),
+                    }
+                )
+    if not receipts:
+        raise ValueError(
+            "Нет проверенного первичного документа для текущей версии факта."
+        )
+    base = list(cfg.get("confirmed_facts", []))
+    for r in receipts:
+        if r not in base:
+            base.append(r)
+    with path.open("x", encoding="utf-8") as file:
+        json.dump(dict(cfg, confirmed_facts=base), file, ensure_ascii=False, indent=2)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Сверка неподтверждённых публикаций")
     parser.add_argument(
@@ -246,6 +317,24 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--url", help="Показать публикацию и результат проверки её URL")
     mode.add_argument(
+        "--evidence",
+        action="store_true",
+        help="Сверить факты схемы с указанными на диске архивами",
+    )
+    parser.add_argument(
+        "--documents",
+        type=Path,
+        action="append",
+        default=[],
+        help="Папка архивной выгрузки ФНС debtam или месячных карточек закупок",
+    )
+    parser.add_argument(
+        "--save-fact-settings",
+        type=Path,
+        metavar="NEW_FILE",
+        help="Сохранить настройки с основанием только для совпавшей версии факта",
+    )
+    mode.add_argument(
         "--summary", action="store_true", help="Посчитать причины по всей очереди"
     )
     mode.add_argument(
@@ -255,7 +344,7 @@ def main(argv=None):
         "--source",
         action="append",
         default=[],
-        help="Считать только этот источник в режиме --sources. Можно повторять.",
+        help="Считать только этот источник при --sources или --evidence. Можно повторять.",
     )
     parser.add_argument(
         "--save-reviewed-settings",
@@ -268,10 +357,32 @@ def main(argv=None):
         parser.error("--as-of требует дату и время с часовым поясом.")
     if args.save_reviewed_settings and not args.url:
         parser.error("Для сохранения решения укажите один проверенный --url.")
-    if args.source and not args.sources:
-        parser.error("--source используется вместе с --sources.")
+    if args.source and not (args.sources or args.evidence):
+        parser.error("--source используется с --sources или --evidence.")
+    if (
+        args.evidence
+        and not args.documents
+        or args.documents
+        and not (args.url or args.evidence)
+    ):
+        parser.error("--documents требуется для --evidence, также допустим при --url.")
+    if args.save_fact_settings and (
+        not args.documents or not args.url or args.save_reviewed_settings
+    ):
+        parser.error(
+            "--save-fact-settings требует --url и --documents без --save-reviewed-settings."
+        )
     try:
-        if args.url or args.summary:
+        index = None
+        paths = {}
+        if args.documents:
+            docs = []
+            for path in args.documents:
+                for doc in load_archive(path):
+                    paths[doc.sha256] = path
+                    docs.append(doc)
+            index = EvidenceIndex(docs)
+        if args.url or args.summary or args.evidence:
             cfg = json.loads(args.settings.read_text(encoding="utf-8-sig"))
             effective = Settings.model_validate(cfg).model_dump()
         with psycopg.connect(database_url(), row_factory=dict_row) as db:
@@ -283,7 +394,9 @@ def main(argv=None):
             )
             now = args.as_of or datetime.now(timezone.utc)
             if args.url:
-                report = preview(db, args.url, effective, now)
+                report = preview(db, args.url, effective, now, index)
+            elif args.evidence:
+                report = evidence_report(db, index, effective, now, args.source)
             elif args.summary:
                 report = summary(db, effective, now)
             elif args.sources:
@@ -292,7 +405,18 @@ def main(argv=None):
                 report = queue(db)
         if args.save_reviewed_settings:
             save_reviewed_settings(args.save_reviewed_settings, cfg, args.url)
-    except (ValueError, FileExistsError) as exc:
+        if args.save_fact_settings:
+            save_fact_settings(
+                args.save_fact_settings, cfg, report, paths, args.documents
+            )
+    except (
+        ValueError,
+        OSError,
+        KeyError,
+        AttributeError,
+        ArithmeticError,
+        ET.ParseError,
+    ) as exc:
         parser.error(str(exc))
     print(json.dumps(report, ensure_ascii=False, indent=2))
 

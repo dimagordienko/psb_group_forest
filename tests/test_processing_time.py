@@ -130,6 +130,40 @@ class DatabaseTimingTests(unittest.TestCase):
             distribution([0, 10, None]), {"count": 2, "median": 5, "p95": 9.5}
         )
 
+    def test_direct_events_and_hypotheses_have_separate_denominators(self):
+        self.db.execute("""INSERT INTO news(source,url,title,body,status) VALUES
+            ('regional-demand','matched','Candidate','Body','parsed'),
+            ('regional-demand','withdrawn','Retired','Body','retracted')""")
+        self.db.execute("""INSERT INTO events(news_id,event_type,quote,status,inn)
+            SELECT id,'demand_hypothesis','regional signal','hypothesis','123' FROM news
+            WHERE source='regional-demand'""")
+        self.db.execute("""INSERT INTO events(news_id,event_type,quote,map_status)
+            SELECT id,'contract','direct event','not_found' FROM news WHERE source='news'""")
+        self.db.execute("UPDATE news SET collected=%s", ((self.now-timedelta(hours=1)).isoformat(),))
+        def result(scope):
+            return stats_payload(self.db, {"period": ["all"], "scope": [scope]}, now=self.now)
+        direct, combined = result("direct"), result("all")
+        self.assertEqual(direct["demand_hypotheses"], {
+            "records": 2, "events": 2, "eligible_events": 1, "eligible_companies": 1,
+        })
+        self.assertEqual(direct["demand_hypotheses"], combined["demand_hypotheses"])
+        self.assertEqual(next(x["value"] for x in direct["summary"] if x["key"]=="collected"), 1)
+        self.assertEqual(next(x["value"] for x in combined["summary"] if x["key"]=="collected"), 3)
+        self.assertEqual(direct["coverage"]["publications_with_unresolved_mapping"], 1)
+        with self.assertRaises(ValueError):
+            result("unrecognised")
+
+    def test_full_positive_latency_requires_a_real_delivery_timestamp(self):
+        self.db.execute("UPDATE news SET received_at=%s", (self.now-timedelta(seconds=11),))
+        self.db.execute("""INSERT INTO events(news_id,event_type,quote,status)
+            SELECT id,'contract','Fact','validated' FROM news""")
+        self.assertNotIn("received_to_cabinet", timing_stats(self.db,None,None,self.now)["groups"])
+        self.db.execute("UPDATE events SET validated_at=%s, available_at=%s",
+                        (self.now-timedelta(seconds=4), self.now))
+        groups = timing_stats(self.db,None,None,self.now)["groups"]
+        self.assertEqual(groups["received_to_cabinet"], {"count": 1, "median": 11, "p95": 11})
+        self.assertEqual(groups["delivery"]["median"], 4)
+
 
 class ProcessingTimeTests(unittest.TestCase):
     def test_decision_follows_the_stage_that_finished_the_record(self):

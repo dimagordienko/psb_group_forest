@@ -2,6 +2,7 @@ name: psb-msp
 services:
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-psb}
       POSTGRES_USER: ${POSTGRES_USER:-psb}
@@ -16,17 +17,23 @@ services:
       start_period: 10s
   migrations:
     image: psb-msp-app
+    user: "${APP_UID:-10001}:${APP_GID:-10001}"
     build: .
     depends_on:
       postgres:
         condition: service_healthy
     environment:
       DATABASE_URL: &database_url postgresql://${POSTGRES_USER:-psb}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-psb}
+      PRELOAD: ${PRELOAD:-on}
     volumes:
-      - ./runtime/docker:/app/runtime:ro
-    command: ["sh", "-ec", "python -m alembic upgrade head && python -m engine.client_history"]
+      - ./runtime/docker:/app/runtime
+      - ./config:/app/config:ro
+      - ./data:/app/data:ro
+    command: ["sh", "-ec", "python -m alembic upgrade head && python -m engine.preload"]
   app:
     image: psb-msp-app
+    user: "${APP_UID:-10001}:${APP_GID:-10001}"
+    restart: unless-stopped
     depends_on:
       migrations:
         condition: service_completed_successfully
@@ -45,6 +52,7 @@ services:
       - ./data:/app/data:ro
   early:
     image: psb-msp-app
+    user: "${APP_UID:-10001}:${APP_GID:-10001}"
     command: ["python", "-m", "engine.early", "--watch", "--publish-chats"]
     depends_on:
       migrations:
@@ -56,8 +64,24 @@ services:
       - ./runtime/docker:/app/runtime
       - ./data:/app/data:ro
     restart: unless-stopped
+  contacts:
+    user: "${APP_UID:-10001}:${APP_GID:-10001}"
+    build:
+      context: .
+      target: contacts
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: *database_url
+    volumes:
+      - ./runtime/docker:/app/runtime:ro
+      - ./config:/app/config:ro
+    restart: unless-stopped
   monitor:
     image: psb-msp-app
+    user: "${APP_UID:-10001}:${APP_GID:-10001}"
+    restart: unless-stopped
     depends_on:
       app:
         condition: service_started
@@ -69,5 +93,7 @@ services:
       - "127.0.0.1:${MONITOR_PORT:-8080}:8080"
     volumes:
       - ./runtime/docker:/app/runtime:ro
+      - ./config/rules.yaml:/app/config/rules.yaml:ro
+      - ./data/registry.csv:/app/data/registry.csv:ro
 volumes:
   pgdata:

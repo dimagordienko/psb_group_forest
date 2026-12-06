@@ -18,11 +18,13 @@ from psycopg import sql
 from psycopg.rows import dict_row
 
 from . import client_history as history_store
+from . import contact_store, registry_update
 from .database import DatabaseConfigurationError, database_url, schema_for
 from .pipeline_stats import stats_payload
 from .processing_time import mean_first_decision, mean_full_cycle, records
 from .outcome_charts import channel_links, eis_outcomes, news_outcomes, rbc_reviewed_outcomes
-from .scoring import explain_score
+from .rules import current_policy, historical_product
+from .scoring import explain_score, tax_materiality
 
 ROOT = Path(__file__).resolve().parents[1] / "runtime"
 
@@ -107,7 +109,11 @@ def client_rating(row):
         if row["event_type"] in ("contract", "tender"):
             basis += score_details["evidence"]["amount_basis"] + " "
         basis += "Средняя от 50, высокая от 100, очень высокая от 140 баллов."
-    return {"score": score, "significance": significance(score), "rating_basis": basis}
+    result = {"score": score, "significance": significance(score), "rating_basis": basis}
+    if row["event_type"] == "tax":
+        result["tax_materiality"] = tax_materiality(row)
+        result["rating_basis"] += " Балл отражает тип события. Относительная долговая нагрузка неизвестна."
+    return result
 
 
 def client_row(row):
@@ -138,6 +144,7 @@ def client_row(row):
             )
         },
         "url": url,
+        "okved": row.get("okved") or "",
         **client_rating(row),
         "event_key": hashlib.sha256(json.dumps(identity).encode()).hexdigest(),
     }
@@ -184,6 +191,8 @@ def client_history(root, dataset):
                 folder = path.parent.name
                 if folder.startswith(("eis-month-", "eis-week-")):
                     label = "Архив ЕИС"
+                elif folder.startswith("fns-debt-"):
+                    label = "Архив ФНС"
                 elif folder.startswith("rbc-history-"):
                     label = "Архив РБК"
                 elif folder == "tender-public-replay":
@@ -385,12 +394,14 @@ class Trace:
 
 def snapshots():
     ordered = sorted(ROOT.glob("*/monitor/*.json"), key=lambda p: p.name, reverse=True)
-    groups = {"live": [], "history": [], "eis": []}
+    groups = {"live": [], "history": [], "eis": [], "fns": []}
     for path in ordered:
         folder = path.parents[1].name
         category = (
             "eis"
             if folder.startswith(("eis-week-", "eis-month-"))
+            else "fns"
+            if folder.startswith("fns-debt-")
             else "history"
             if folder.startswith("rbc-history-")
             else "live"
@@ -399,6 +410,21 @@ def snapshots():
         if len(group) < 100:
             group.append(path)
     return [path for group in groups.values() for path in group]
+
+
+def registry_status(root):
+    """Check the same fallback as the scheduler without scanning the full CSV per HTTP request."""
+    base = root / "registry"
+    fallback = Path(__file__).resolve().parents[1] / "data/registry.csv"
+    try:
+        path = registry_update.active_registry(base, fallback)
+        with path.open(encoding="utf-8-sig") as stream:
+            ready = bool(stream.readline() and stream.readline())
+        release = registry_update.read_active(base) if path != fallback else None
+        return {"has_rows": ready, "release": release.changed if release else None,
+                "valid_until": release.valid_until if release else None}
+    except (OSError, ValueError, TypeError):
+        return {"has_rows": False, "release": None, "valid_until": None}
 
 
 def demand_snapshot(root):
@@ -459,19 +485,30 @@ class Handler(BaseHTTPRequestHandler):
             body = Path(__file__).with_name("prospects.html").read_bytes()
             mime = "text/html"
         elif path == "/api/client/triggers":
-            dataset = parse_qs(urlsplit(self.path).query).get("dataset", ["live"])[0]
+            query = parse_qs(urlsplit(self.path).query)
+            dataset = query.get("dataset", ["live"])[0]
+            policy_view = query.get("policy", ["current"])[0]
+            if policy_view not in {"current", "recorded"}:
+                self.send_json(400, {"error":"Неизвестный режим продуктовых правил"})
+                return
             if dataset not in ("demo", "live", "all", "archive"):
                 self.send_json(400, {"error": "Неизвестный набор данных"})
                 return
             try:
                 if dataset == "demo":
-                    data = client_history(ROOT, dataset)
+                    policy = current_policy()
+                    data = [
+                        item for row in client_history(ROOT, dataset)
+                        if (item := historical_product(row, policy, recorded=policy_view == "recorded"))
+                    ]
                 else:
                     with history_store.connection(ROOT) as db:
-                        data = history_store.feed(db, dataset)
-                    # History holds the original label. Apply today's scale consistently.
-                    for row in data:
-                        row.update(client_rating(row))
+                        data = history_store.feed(db, dataset, policy_view=policy_view)
+                        contact_store.attach(db, data)
+                    if policy_view == "current":
+                        for row in data:
+                            if row.get("event_type") and row.get("quote"):
+                                row.update(client_rating(row))
                 self.send_json(200, data)
             except FileNotFoundError:
                 self.send_json(503, {"error": "Пока нет данных активных триггеров"})
@@ -538,6 +575,7 @@ class Handler(BaseHTTPRequestHandler):
                     schema = schema_for(ROOT / dataset)
                     db.execute(sql.SQL("SET LOCAL search_path TO {}").format(sql.Identifier(schema)))
                     data = stats_payload(db, params)
+                data["registry"] = registry_status(ROOT) if dataset == "live" else None
                 data["eis_outcomes"] = eis_outcomes(ROOT) if dataset == "live" else None
                 data["rbc_outcomes"] = rbc_reviewed_outcomes(ROOT) if dataset == "live" else None
                 data["channel_links"] = channel_links(ROOT, "all") if dataset == "live" else []
@@ -563,15 +601,23 @@ class Handler(BaseHTTPRequestHandler):
                         after = int(raw) if raw is not None else None
                         if after is not None and not 0 <= after < 2**63:
                             raise ValueError
-                        data = history_store.notices(db, after)
+                        data = history_store.notices(db, after, active_only=True)
                     else:
-                        data = history_store.candidates(db)
-                        live = ROOT / "early.json"
-                        data["at"] = (
-                            json.loads(live.read_bytes()).get("at")
-                            if live.exists()
-                            else None
-                        )
+                        dataset = parse_qs(urlsplit(self.path).query).get("dataset", ["all"])[0]
+                        if dataset == "history":
+                            path = ROOT / "demand-history.json"
+                            if not path.exists():
+                                self.send_json(404, {"error": "Архив ещё не подготовлен"})
+                                return
+                            data = json.loads(path.read_bytes())
+                        elif dataset in ("all", "live"):
+                            data = history_store.candidates(db, dataset)
+                            live = ROOT / "early.json"
+                            data["at"] = json.loads(live.read_bytes()).get("at") if live.exists() else None
+                        else:
+                            self.send_json(400, {"error": "Неизвестный набор данных"})
+                            return
+                        contact_store.attach(db, data["regional"]["opportunities"])
                 self.send_json(200, data)
             except ValueError:
                 self.send_json(400, {"error": "Некорректный запрос"})
@@ -583,6 +629,9 @@ class Handler(BaseHTTPRequestHandler):
             mime = "text/html"
         elif path == "/early.json":
             body = demand_snapshot(ROOT)
+        elif path == "/early-archive.json":
+            report = ROOT / "early-archive.json"
+            body = report.read_bytes() if report.exists() else b"{}"
         elif path == "/demand-history.json":
             report = ROOT / "demand-history.json"
             body = report.read_bytes() if report.exists() else b"{}"
@@ -590,6 +639,12 @@ class Handler(BaseHTTPRequestHandler):
             file = next((p for p in snapshots() if path == "/timing/" + p.name), None)
             if not file:
                 self.send_error(404)
+                return
+            # Portable replays have no source database on the recipient's machine.
+            # The original timing belongs to this exact immutable run identifier.
+            recorded = file.parents[1] / "timing" / file.name
+            if recorded.is_file():
+                self.send_json(200, json.loads(recorded.read_bytes()))
                 return
             try:
                 with psycopg.connect(database_url(), row_factory=dict_row) as db:

@@ -1,0 +1,70 @@
+{
+  "all": {
+    "period": {
+      "from": "2026-11-06T01:47:29+00:00",
+      "to": "2026-12-06T01:47:29+00:00"
+    },
+    "counters": {
+      "collected": 3605,
+      "filtered": 176,
+      "events": 119,
+      "mapped": 90,
+      "validated": 0,
+      "rejected": 29,
+      "triggers": 0,
+      "risk_signals": 0,
+      "notified": 0
+    },
+    "hypotheses": {
+      "records": 90,
+      "events": 90,
+      "eligible_events": 90,
+      "eligible_companies": 90
+    },
+    "coverage": {
+      "registry_companies": null,
+      "companies_with_signals": 0,
+      "unmapped_publications": 3515,
+      "publications_with_unresolved_mapping": 23
+    },
+    "positive_latency": null
+  },
+  "direct": {
+    "period": {
+      "from": "2026-11-06T01:47:29+00:00",
+      "to": "2026-12-06T01:47:29+00:00"
+    },
+    "counters": {
+      "collected": 3515,
+      "filtered": 86,
+      "events": 29,
+      "mapped": 0,
+      "validated": 0,
+      "rejected": 29,
+      "triggers": 0,
+      "risk_signals": 0,
+      "notified": 0
+    },
+    "hypotheses": {
+      "records": 90,
+      "events": 90,
+      "eligible_events": 90,
+      "eligible_companies": 90
+    },
+    "coverage": {
+      "registry_companies": null,
+      "companies_with_signals": 0,
+      "unmapped_publications": 3515,
+      "publications_with_unresolved_mapping": 23
+    },
+    "positive_latency": null
+  },
+  "current": {
+    "rows": 108,
+    "unique_events": 108
+  },
+  "recorded": {
+    "rows": 210,
+    "unique_events": 108
+  }
+}

@@ -3,6 +3,16 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 metadata = sa.MetaData()
 
+company_contacts = sa.Table(
+    "company_contacts", metadata,
+    sa.Column("inn", sa.Text, primary_key=True),
+    sa.Column("status", sa.Text, nullable=False),
+    sa.Column("email", sa.Text),
+    sa.Column("source", sa.Text, nullable=False),
+    sa.Column("checked_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("retry_at", sa.DateTime(timezone=True), nullable=False),
+)
+
 
 def pk():
     return sa.Column("id", sa.Integer, sa.Identity(), primary_key=True)

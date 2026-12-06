@@ -9,3 +9,4 @@ runtime/
 .env.*
 !.env.example
 downloads
+team-registry.json

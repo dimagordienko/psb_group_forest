@@ -1,0 +1,1878 @@
+{
+  "snapshot_sha256": "60392574adf9fcf7e1488681abb1a5334182e27a2ea75a5fc9b35ebea9fd3350",
+  "cards_sha256": {
+    "0108500000426005952.json": "7681ba1d067095acb7bef37df43e16abd659555b843a3cf54cd51a45cadd9352",
+    "0108500000426006011.json": "4fdd592d307b7a0c8be3c67bbba97afd01465be802ea9a0833deb0ccedc0537e",
+    "0108500000426006022.json": "a59fbca6f0d77f91a8fb52af7a42c2255db8e81579bd42833089e7b3c972e4cd",
+    "0108500000426006035.json": "1bb296de3ff0cf95ec1c2c59029c0abe9bdb3674f1753ba1263788b660b417b5",
+    "0108500000426006070.json": "71e9959d6284867255e407e26d1b7bd626da5462047fcc9c848fb36e6f921f13",
+    "0108500000426006075.json": "8abe06f4b38e294b556a8081d6de04ef6b70ebb18bfe7df0fc0437ff59ab3f71",
+    "0108500000426006121.json": "e097f2892ca101985a76548bed3995438693084d96228a9acd11bd30057ba116",
+    "0147300002126000055.json": "8a2e3f1582b588356a7e4ce62002808ba76471c72bb933847ee0d98d9f6c3e9f",
+    "0147300002126000058.json": "ad90a98e3812bf85ebe1086eee2740f37eac21c3345af43b9db7d939f8c80839",
+    "0150100003826000061.json": "e72b30b5ea0d4d7b220fc9d580be8e28899c16755d328019a6b5bccc4a48d4ff",
+    "0150100004226000079.json": "14fa0ceb3d4ba3716061ccaa94edeb10e3168008099d68ce03c314d4f2714ee0",
+    "0150600003726000066.json": "4f7f7f7a1a1d5342c3addb0696ac767441eb13337e843d310ef3255d79a54cd8",
+    "0150600003726000069.json": "c70a842aa92ab13be3eba71fc97aecdb0c35b3f072827c0cf9409f8d33cd1fb2",
+    "0150600003726000070.json": "56f13c5fe6dfa2f0ccb1ca4e624470ffd1af50a8bebef39347b6d8c677713758",
+    "0150600012926000032.json": "6af9e1072101df78aa7024b3088d7aa1b83366b1beef652c08aaff67174caa15",
+    "0154200000726000899.json": "a81a18db7995a36d44b47cec4e41587848db454fd0ce261e762303b8170a4c46",
+    "0154300000226000189.json": "a8e481365579abaeb87797ba1e718db5bd8da33d17d678880d4ffa6b3f90b48c",
+    "0154300014626000900.json": "4563b5ffcd0ff33ae34f4bf7239a906dfefc12c15f61c6e25b9f9f8b5fb586fc",
+    "0171100000526000020.json": "42bfce0e07158d6e514f67bf9df879a5da22544690e37dbdc1328b54f01973e6",
+    "0171200003126000018.json": "0dc3b9b8b21b774fec259731ecd6d4589f1b2a2adcde8dff16695a0d38368f46",
+    "0177100000226000023.json": "5c680eb1e835a50fe636f6084a85de050dfc934559641a119282c88cd84ce704",
+    "0177200000426000068.json": "e291823c2c896556e40613bb8644ac0cbd14e8b07984dceca928d83005f7ceae",
+    "0177200000926003036.json": "ea18a033c371076e6b20d0f94016db8eac15aebffce98e3a8751a8fb4fd8730a",
+    "0177200000926003043.json": "4e6d7e40b2f5fdb6fc1d8236fd3faa5c03e3a729297161d65cb69c48c9098202",
+    "0177200000926003048.json": "a72141fdc97fe589b9ba0ff8caf4b34f770af742da5b0f51f393ab9fedb6dee9",
+    "0177200000926003080.json": "cbfa1f578aa70af421e7c14213b7852a03e3a1832016e0a77908dc4ba4b4657b",
+    "0177200000926003087.json": "557b8a78d8bc0f90b9478a1ade691fb1750afb1d42c9728ce7e69004d44c1811",
+    "0177200000926003158.json": "ca35263ead22703215ff547403b20227a55a9931dd947c90e502262d477deef1",
+    "0177200000926003162.json": "0fc225debae77ef6f9732cea760845e97fff3ce628312e54715485326134bff9",
+    "0177200000926003175.json": "cd79233884b375ceb59a831d6aafc4dea3705f8dbf44fd1fcdf91293edea104e",
+    "0177200000926003251.json": "8a057f207103624cf0f1de228e3ce5a7f176950de081356ecf9c1184aea39841",
+    "0177200000926003271.json": "af02f0401d64231a9970e852cb68f162c9c9691539ab3f118bf12b99b330feda",
+    "0250100000126000251.json": "2d906c7117a026d561eb579e1ade11aa79c442bd3b8251c49868ed6729d8d113",
+    "0277100001526000044.json": "9742bdf8cb94c835e2919748e646fa82b31c8727580f076f739b4be98d90e593",
+    "0308200005626000009.json": "964baeb5265e204b2bd444c94ee96b776137a8c71b86a8919287bc3efb330f8c",
+    "0308200012126000025.json": "9c9859d3aed92783e18ec596f0ec1b8401c86724f06d8a567fffee3deb393ea8",
+    "0308200021326000011.json": "61442793126596fd4c44f42fc5c7735e189b2d5da9e239832748271ada43e552",
+    "0308300007826000171.json": "52589a388840479dde590e880686d30797f157169ed4cd0ea07e91591bc141bd",
+    "0308300007826000173.json": "fa69bc6e671c50e1b1bd0b69cd747cb6562e649fcefd301962e36c89cfbe9cee",
+    "0308300007826000176.json": "cf04cbce9e6ceabd71271246d983fff48e4ac47d90bb00c4bc033a8f80dfe04a",
+    "0308300007826000177.json": "7d846e7df6b49ff6aa59b58564d8f0f30a4d56f7eb75ade5a42663571153c7b4",
+    "0308300020526000051.json": "6610f82eb44f387bc8ad9db2203c84652ecc8d25dedb0173727f1db4d19c9ee7",
+    "0308300024726000069.json": "c8e46a49c88e782529a758f8b2fd6be0d48791cc733dc3e6178a1d9c02f762d7",
+    "0308300029026000033.json": "c7a1f5051943d40789049b08edf6d3f33d7a1b93ad8b39b21d4aec687dc2089e",
+    "0308300032626000114.json": "6632c33e74c9298bcbcb8c9fba9f98a88a1a5a50dbb71f15281b6a6e619c8e49",
+    "0308300051526000005.json": "30381202a7fac04771276858dcd5dc177c6424361e373217a9f6dd7b39723ea1",
+    "0347000000126000105.json": "2aa6215684a34db18c09ea7dee3aeda0ecd1805fe85b82ef25707e78751ab2ac",
+    "0347100004126000041.json": "d0ad916ed05a5faa39900d21e4bf782d5c447551609d821bf9350e861e74eb4e",
+    "0347100011926000143.json": "989fe3c866a8be0a6d3f697a920fbebcdca2ea8c0753722fad8c273b352636b3",
+    "0347200006626000040.json": "2e9f616122775ce9cddeca0bc0fadf4b61f8c91a1ddc76b2fd5108adf4a41026",
+    "0347200010026000036.json": "11b281f3a2d7d34d79462da1a9d5b36e0637db1033f76540234bd07bd08a1c78",
+    "0347500001326000002.json": "378c139ef03112419f4f6356bc8912bdcbd4a4b3401375fa514f1147d3466aeb",
+    "0350100008326000008.json": "fd57b4129ebf16a956d802afcbf406b4a515eab7984a738cc5aca0e0962bd234",
+    "0350100008326000010.json": "53a7a311107b7ccb3896519fdff7b7ba541f432737de044d39f2a9aad1913a79",
+    "0350100008326000012.json": "0d01ed7e97f92bcfbc73470788e8e6060fc52e1277f634274ed096ebdaef04b2",
+    "0350100010526000003.json": "a480058a76bdc3beef199b41e4d9bb2241618524bb7eebfae0ca202ee6574b7a",
+    "0350200012426000077.json": "772aa57737ef950328c2d626795184ca83a7949436de795ddbecf804e395d5f6",
+    "0350300008426000026.json": "76a21fe40a67a01d4ca41d4f7609180c196b478c529f60aae656342bfa54d8df",
+    "0350300008426000030.json": "49e52130798b4174f85edf7b0a2857f47719fece37d838ed525a40bce1f6f1c5",
+    "0350300011826000289.json": "ad7bc1c2039d6fbe1f4b8fb55bc28747671e5a8c03a309f297cf5e78e0fe4c1d",
+    "0350300011926000142.json": "658859c69c3a2a5531b341113ce479a4f2af8bacaa8aff7c00965fe04850e3e7",
+    "0350300032426000011.json": "73a569a17c3d26e9450a2a9deb2a53247a5a15cb1837e823ac94fe34c7452901",
+    "0350300044626000008.json": "d6dacec5e8d32599d41dbb99e3f13e55c882860b49e8dad19198d9c24144b2a7",
+    "0350400000726000001.json": "ef47f271132f338e5a3e6ed0e54dec1fca34a2c15cd6a36edfae80a7a358870e",
+    "0350400001026000183.json": "6641ec1cfebd27d495bd6ab33e37140ff13de357c05c54d89b6a2d37c4068f08",
+    "0350400001026000184.json": "41177145c6f37e118c5cead9d2f81efc7e2539297124b1fb5842bfe4d499bd82",
+    "0354100006226000068.json": "7e8901efacc5e6e7f427adf62a6117669aae876ece71de58dc71d60f2e3d1a43",
+    "0354200008926000025.json": "e8ee938f498162e487d12a3900b680e71d57aec7e032804588e41e0157df5c51",
+    "0354200017826000309.json": "b856d53d1d64e182c5cf98a67c401f4c2e4de76c0cdf50b5e8a8945affaa332f",
+    "0354200021226000312.json": "26eff2f03a1ae0a5f8e67a1382be3beff89f0cd541f340f3c4d00a2981fb775a",
+    "0354200021226000316.json": "67ed02349b25483fa9ff238787998f7a444f9be9c26ac8fc924e5d53633248e0",
+    "0354200021226000341.json": "4476a6f85a067b7d51516335a21404f0b9f357dfa3040fdb022d72e57ce6c90f",
+    "0354200021226000342.json": "1822ef012c688d14ce19f2c5d7672585bba154ccbcdb83e8f2e30958de90e39c",
+    "0354200022326000409.json": "79bf0ce108079479a299c3b1e4e95660a474d0cb2b90f5c739ae0220010210e1",
+    "0354200024026000597.json": "7c77199756132e30a37aad134b33001e5e78f701e92c73006e042f055327dcfe",
+    "0354200024026000600.json": "7d732a591c948cc57f18b0001780e8a20e6cc82f47d1dd4b50a2326633a50e5b",
+    "0354200026826000016.json": "69bc9bf2fb755fc76c6a88e089dc710f891d6db977f048af10c1546e771d0621",
+    "0354300068026000032.json": "1c75394fbb6a3e5d5f580e9584816b5bce3a99fd23a97465406588a15a3fa54c",
+    "0371200015826000356.json": "fd238441c1265a55ce1c4eb16537c0c34b4b72888ab97b87af716b9bc8909288",
+    "0371300045626000414.json": "7bf8a8a9232353c107cc8cef397bfb8d23c3a50541b87a532e597856b18978a2",
+    "0371300045626000425.json": "446d80966d89594ca91b2e833e677809458ffadb7cc6b3535b1a2c83e39ddf70",
+    "0371300045626000427.json": "d86b68e2b592eaea1e3de1c01e09567aa22b1777d6ea774aa55510b64d637749",
+    "0371500000426000297.json": "c560af1499e5db8a63deece8178f41da24b18ea68d6d6f9ffb15ce3d75e1c0fd",
+    "0371500000726000404.json": "b9e4f5c88fb030e44794b6382ee416c99e3fc2e64882923d24042fa2df658e52",
+    "0377100001126000125.json": "ebf4e20492bef49cf437f373d891a6ea17ca97cbb0da53515827407bbc6b6486",
+    "0377200001626000016.json": "f2df05e57ab255c35b93fdbcddfbcb92a43495cdc5de6dba58d494298305ad15",
+    "0377200009026000040.json": "a6aec1c59b4183f44ec397a5bc63a20f2fd9a87cd44a8856207bdc441188907a",
+    "0377200009026000044.json": "1703ce4e8d4f2b824d3db8b3c6ae606e838c9b705299be85a867eacc22925f75",
+    "0377200009026000045.json": "7df77e6ad5330386dd9a4535357eee6cb140a9c5fc93933c0eab581cdf67ced8",
+    "0377200009026000054.json": "0fae9cfb02c63ee7db4e82eb7b5ba957a12c896079bb23d761b5819a1cd6d58f",
+    "0377200009926000084.json": "1585fc274ad0581e28d98bb6c4dde529c6d1ae111ea10aa982a12a8edb844a0a",
+    "0377200009926000087.json": "4e47e58657917ec4eb1dad9d7502e7b279f9088917e73364ebee2ea61dcf5439",
+    "0377200011126000009.json": "82170caa7132a9652f58ac88f9f70ab2ae984de56c7fb4c64ddeca79f68a1460",
+    "0377300019726000010.json": "2d09badff9cf6ef08ed40cbd1f195ca7d632101a5fd30bc1778a086f9e1fdaab",
+    "0377300028726000220.json": "0baf989199bec27452ad0bf35498c97ac2d65473baf7e319cc4574fb11ccef30",
+    "0377300028726000221.json": "5db4d57219c6203d276b13b4d428ed9b4f4757ff93e1deea9b336b011ddff9d4",
+    "0377300042826000006.json": "1e1392cef6dcdfdf189448dfb32001531b79f8fa23825f10dc131b426c7256d5",
+    "0847300001926000058.json": "61e3a9dffb233943b4f76be46d0daf96331db26f1ac76583dd34844abeb9ed68",
+    "0847500000626000078.json": "5f28cc9914217938706672d9ac23d1b5a768ea15a064a1b6b94baae9cd8a9578",
+    "0847500000626000083.json": "f31ff71c6f73442a36623c773d0a1eec13b0305501c06a2151a34a8cbdf42822",
+    "0847500000926002377.json": "3e9a53cf6b281fec90912c124ed8c88e2d7d8c0e9d65719bd4eecd05daff0b67",
+    "0847500000926002392.json": "53bc2b3ccbcc4a613f7cfee429583ced1d89dd2fa7fb83de9c1fe7ceb801892e",
+    "0847500000926002393.json": "5a912c156cf03eaed1307e4565ce43287d7b831166b0954fdc98d7aca2d8fa2e",
+    "0847500000926002397.json": "242e56e189dc804edab06a0eb93b2119f258dbc84ea36ff33548854c9db3ea68",
+    "0847500000926002432.json": "6d5cc58d2010a4d0f34071f77e51cfe63bdffdc234cd1b6ba296da977c11dcd5",
+    "0847500000926002433.json": "a6afd270346a5f069abaee1aa42162e440857d7abe307b545dd514e98cbd2642",
+    "0847500000926002446.json": "84e985fc5f1de280cd9e6079742a35f8b89382d15a95609c762002a900991b62",
+    "0847500000926002463.json": "d331dc4e7380596313d50eb59dfef75657abfd055c1831ce7994eff357d6f245",
+    "0847500000926002465.json": "0d32440020d6ecd8e1f6032afaeafc850043a62272f1fa834d6d90d5ee76e20a",
+    "0850200001526000013.json": "627ac4fef0fa54c222ab1807f1556b6a371aa5782c51ed108922297e92bf21e9",
+    "0871300002026000042.json": "2000f94a93b1c70698c27481de43a435fffeb297f5b8a67de37e49211261a424",
+    "0877300001426000016.json": "76a62316d72cbed18286932c958a963e078f57f7126fd8958416ab071a9b5bb0"
+  },
+  "registry_key": "ba74cd4f4f182ac21f56",
+  "metrics": {
+    "documents": 123,
+    "with_reference": 123,
+    "assigned_documents": 98,
+    "with_eligible_supplier": 98,
+    "reference_pairs": 123,
+    "eligible_pairs": 98,
+    "assigned_pairs": 98,
+    "correct_pairs": 98,
+    "missing_eligible_pairs": 0,
+    "wrong_pairs": 0,
+    "unverified_pairs": 0
+  },
+  "rows": [
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=1041100535826000042",
+      "source_suppliers": [
+        "2204089272"
+      ],
+      "eligible": [
+        "2204089272"
+      ],
+      "assigned": [
+        "2204089272"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=1041100872926000044",
+      "source_suppliers": [
+        "2204054858"
+      ],
+      "eligible": [
+        "2204054858"
+      ],
+      "assigned": [
+        "2204054858"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=1041111940426000121",
+      "source_suppliers": [
+        "2225228167"
+      ],
+      "eligible": [
+        "2225228167"
+      ],
+      "assigned": [
+        "2225228167"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=1490000043426000174",
+      "source_suppliers": [
+        "7838437095"
+      ],
+      "eligible": [
+        "7838437095"
+      ],
+      "assigned": [
+        "7838437095"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=1490900724026000045",
+      "source_suppliers": [
+        "8709009801"
+      ],
+      "eligible": [
+        "8709009801"
+      ],
+      "assigned": [
+        "8709009801"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=1530000198126000005",
+      "source_suppliers": [
+        "2540270051"
+      ],
+      "eligible": [
+        "2540270051"
+      ],
+      "assigned": [
+        "2540270051"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=1532102885726000236",
+      "source_suppliers": [
+        "6009001218"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=1532106575326000128",
+      "source_suppliers": [
+        "5321157436"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=1532113686026000062",
+      "source_suppliers": [
+        "6658504128"
+      ],
+      "eligible": [
+        "6658504128"
+      ],
+      "assigned": [
+        "6658504128"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=1572500062426000078",
+      "source_suppliers": [
+        "5753065510"
+      ],
+      "eligible": [
+        "5753065510"
+      ],
+      "assigned": [
+        "5753065510"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=1760302809426000039",
+      "source_suppliers": [
+        "6663028072"
+      ],
+      "eligible": [
+        "6663028072"
+      ],
+      "assigned": [
+        "6663028072"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=1770865288826001073",
+      "source_suppliers": [
+        "5321195181"
+      ],
+      "eligible": [
+        "5321195181"
+      ],
+      "assigned": [
+        "5321195181"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=1780204820026001173",
+      "source_suppliers": [
+        "6952014745"
+      ],
+      "eligible": [
+        "6952014745"
+      ],
+      "assigned": [
+        "6952014745"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=1780204820026001174",
+      "source_suppliers": [
+        "6952014745"
+      ],
+      "eligible": [
+        "6952014745"
+      ],
+      "assigned": [
+        "6952014745"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2040200151926000013",
+      "source_suppliers": [
+        "2225223899"
+      ],
+      "eligible": [
+        "2225223899"
+      ],
+      "assigned": [
+        "2225223899"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2040600435926000071",
+      "source_suppliers": [
+        "2204030790"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2041100837326000984",
+      "source_suppliers": [
+        "7726311464"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2041100837326000987",
+      "source_suppliers": [
+        "2221244094"
+      ],
+      "eligible": [
+        "2221244094"
+      ],
+      "assigned": [
+        "2221244094"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2041100837326001006",
+      "source_suppliers": [
+        "7714511476"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2041100837326001021",
+      "source_suppliers": [
+        "7724922443"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2041100837326001035",
+      "source_suppliers": [
+        "1660049999"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2041100838026000031",
+      "source_suppliers": [
+        "5410786250"
+      ],
+      "eligible": [
+        "5410786250"
+      ],
+      "assigned": [
+        "5410786250"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2041100854226000485",
+      "source_suppliers": [
+        "5262222144"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2041102030026000121",
+      "source_suppliers": [
+        "2224001460"
+      ],
+      "eligible": [
+        "2224001460"
+      ],
+      "assigned": [
+        "2224001460"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2041102030026000124",
+      "source_suppliers": [
+        "2224001460"
+      ],
+      "eligible": [
+        "2224001460"
+      ],
+      "assigned": [
+        "2224001460"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2041102030026000146",
+      "source_suppliers": [
+        "2224001460"
+      ],
+      "eligible": [
+        "2224001460"
+      ],
+      "assigned": [
+        "2224001460"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2041102030026000147",
+      "source_suppliers": [
+        "2224001460"
+      ],
+      "eligible": [
+        "2224001460"
+      ],
+      "assigned": [
+        "2224001460"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2041105817326000014",
+      "source_suppliers": [
+        "5405012733"
+      ],
+      "eligible": [
+        "5405012733"
+      ],
+      "assigned": [
+        "5405012733"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2041110036126000194",
+      "source_suppliers": [
+        "2225181208"
+      ],
+      "eligible": [
+        "2225181208"
+      ],
+      "assigned": [
+        "2225181208"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2041110036126000200",
+      "source_suppliers": [
+        "2225181208"
+      ],
+      "eligible": [
+        "2225181208"
+      ],
+      "assigned": [
+        "2225181208"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2041110123826000073",
+      "source_suppliers": [
+        "2223624775"
+      ],
+      "eligible": [
+        "2223624775"
+      ],
+      "assigned": [
+        "2223624775"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2041113685826000014",
+      "source_suppliers": [
+        "0411169772"
+      ],
+      "eligible": [
+        "0411169772"
+      ],
+      "assigned": [
+        "0411169772"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2041115815326000023",
+      "source_suppliers": [
+        "2221005804"
+      ],
+      "eligible": [
+        "2221005804"
+      ],
+      "assigned": [
+        "2221005804"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2041117168326000042",
+      "source_suppliers": [
+        "7710026574"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2120300266126000238",
+      "source_suppliers": [
+        "7415095267"
+      ],
+      "eligible": [
+        "7415095267"
+      ],
+      "assigned": [
+        "7415095267"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2120700329626000315",
+      "source_suppliers": [
+        "1215179864"
+      ],
+      "eligible": [
+        "1215179864"
+      ],
+      "assigned": [
+        "1215179864"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2121300305426000041",
+      "source_suppliers": [
+        "1207020090"
+      ],
+      "eligible": [
+        "1207020090"
+      ],
+      "assigned": [
+        "1207020090"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2121502050626000102",
+      "source_suppliers": [
+        "1215086507"
+      ],
+      "eligible": [
+        "1215086507"
+      ],
+      "assigned": [
+        "1215086507"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2121502887226000028",
+      "source_suppliers": [
+        "1215203411"
+      ],
+      "eligible": [
+        "1215203411"
+      ],
+      "assigned": [
+        "1215203411"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2121503760526000454",
+      "source_suppliers": [
+        "7736326847"
+      ],
+      "eligible": [
+        "7736326847"
+      ],
+      "assigned": [
+        "7736326847"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2121503822126000245",
+      "source_suppliers": [
+        "1215179913"
+      ],
+      "eligible": [
+        "1215179913"
+      ],
+      "assigned": [
+        "1215179913"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2121504375026000025",
+      "source_suppliers": [
+        "1226000879"
+      ],
+      "eligible": [
+        "1226000879"
+      ],
+      "assigned": [
+        "1226000879"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2121504952026000035",
+      "source_suppliers": [
+        "1215050606"
+      ],
+      "eligible": [
+        "1215050606"
+      ],
+      "assigned": [
+        "1215050606"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2121505575626000105",
+      "source_suppliers": [
+        "1215179913"
+      ],
+      "eligible": [
+        "1215179913"
+      ],
+      "assigned": [
+        "1215179913"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2121505575626000113",
+      "source_suppliers": [
+        "1215179913"
+      ],
+      "eligible": [
+        "1215179913"
+      ],
+      "assigned": [
+        "1215179913"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2121505768026000012",
+      "source_suppliers": [
+        "1655303424"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2121505768026000015",
+      "source_suppliers": [
+        "1655303424"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2121508098526000023",
+      "source_suppliers": [
+        "1215007858"
+      ],
+      "eligible": [
+        "1215007858"
+      ],
+      "assigned": [
+        "1215007858"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2121602959726000402",
+      "source_suppliers": [
+        "1215179913"
+      ],
+      "eligible": [
+        "1215179913"
+      ],
+      "assigned": [
+        "1215179913"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2121602959726000404",
+      "source_suppliers": [
+        "1215001510"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2121602959726000408",
+      "source_suppliers": [
+        "7729418511"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2121602959726000411",
+      "source_suppliers": [
+        "7729418511"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2490000014526000046",
+      "source_suppliers": [
+        "2543153003"
+      ],
+      "eligible": [
+        "2543153003"
+      ],
+      "assigned": [
+        "2543153003"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2490000018426000072",
+      "source_suppliers": [
+        "4909123511"
+      ],
+      "eligible": [
+        "4909123511"
+      ],
+      "assigned": [
+        "4909123511"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2490000018426000074",
+      "source_suppliers": [
+        "4909123511"
+      ],
+      "eligible": [
+        "4909123511"
+      ],
+      "assigned": [
+        "4909123511"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2490001128126000016",
+      "source_suppliers": [
+        "2721184904"
+      ],
+      "eligible": [
+        "2721184904"
+      ],
+      "assigned": [
+        "2721184904"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2490002070526000002",
+      "source_suppliers": [
+        "7726429875"
+      ],
+      "eligible": [
+        "7726429875"
+      ],
+      "assigned": [
+        "7726429875"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2490900723326000693",
+      "source_suppliers": [
+        "5410092371"
+      ],
+      "eligible": [
+        "5410092371"
+      ],
+      "assigned": [
+        "5410092371"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2490900723326000704",
+      "source_suppliers": [
+        "7814732038"
+      ],
+      "eligible": [
+        "7814732038"
+      ],
+      "assigned": [
+        "7814732038"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2490900723326000711",
+      "source_suppliers": [
+        "2724224619"
+      ],
+      "eligible": [
+        "2724224619"
+      ],
+      "assigned": [
+        "2724224619"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2490904196426000207",
+      "source_suppliers": [
+        "5250060033"
+      ],
+      "eligible": [
+        "5250060033"
+      ],
+      "assigned": [
+        "5250060033"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2490904196426000212",
+      "source_suppliers": [
+        "5252026670"
+      ],
+      "eligible": [
+        "5252026670"
+      ],
+      "assigned": [
+        "5252026670"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2490905369526000156",
+      "source_suppliers": [
+        "1901120601"
+      ],
+      "eligible": [
+        "1901120601"
+      ],
+      "assigned": [
+        "1901120601"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2490905369526000157",
+      "source_suppliers": [
+        "2801056707"
+      ],
+      "eligible": [
+        "2801056707"
+      ],
+      "assigned": [
+        "2801056707"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2490905682626000053",
+      "source_suppliers": [
+        "5406975663"
+      ],
+      "eligible": [
+        "5406975663"
+      ],
+      "assigned": [
+        "5406975663"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2490905853426000119",
+      "source_suppliers": [
+        "4909907682"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2490908578526000324",
+      "source_suppliers": [
+        "7724922443"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2530200069426000015",
+      "source_suppliers": [
+        "5320022299"
+      ],
+      "eligible": [
+        "5320022299"
+      ],
+      "assigned": [
+        "5320022299"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2530200069426000016",
+      "source_suppliers": [
+        "5320022299"
+      ],
+      "eligible": [
+        "5320022299"
+      ],
+      "assigned": [
+        "5320022299"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2530200069426000017",
+      "source_suppliers": [
+        "5320022299"
+      ],
+      "eligible": [
+        "5320022299"
+      ],
+      "assigned": [
+        "5320022299"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2531300361926000014",
+      "source_suppliers": [
+        "5300007609"
+      ],
+      "eligible": [
+        "5300007609"
+      ],
+      "assigned": [
+        "5300007609"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2532104009026000327",
+      "source_suppliers": [
+        "7806407940"
+      ],
+      "eligible": [
+        "7806407940"
+      ],
+      "assigned": [
+        "7806407940"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2532104223426000422",
+      "source_suppliers": [
+        "5405091012"
+      ],
+      "eligible": [
+        "5405091012"
+      ],
+      "assigned": [
+        "5405091012"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2570900366726000023",
+      "source_suppliers": [
+        "7838097762"
+      ],
+      "eligible": [
+        "7838097762"
+      ],
+      "assigned": [
+        "7838097762"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2572000405426000252",
+      "source_suppliers": [
+        "3123213163"
+      ],
+      "eligible": [
+        "3123213163"
+      ],
+      "assigned": [
+        "3123213163"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2575300071426000459",
+      "source_suppliers": [
+        "8603999210"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2575300330626000630",
+      "source_suppliers": [
+        "5753072275"
+      ],
+      "eligible": [
+        "5753072275"
+      ],
+      "assigned": [
+        "5753072275"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2575300695626000557",
+      "source_suppliers": [
+        "5027083476"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2575300695626000558",
+      "source_suppliers": [
+        "7731241639"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2575301873626000239",
+      "source_suppliers": [
+        "3257050785"
+      ],
+      "eligible": [
+        "3257050785"
+      ],
+      "assigned": [
+        "3257050785"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2575301873626000241",
+      "source_suppliers": [
+        "7106040119"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2575301873626000245",
+      "source_suppliers": [
+        "7728658430"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2575301873626000246",
+      "source_suppliers": [
+        "7728658430"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2575302109426000019",
+      "source_suppliers": [
+        "7805593540"
+      ],
+      "eligible": [
+        "7805593540"
+      ],
+      "assigned": [
+        "7805593540"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2760206382926000608",
+      "source_suppliers": [
+        "7606134982"
+      ],
+      "eligible": [
+        "7606134982"
+      ],
+      "assigned": [
+        "7606134982"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2760407729526000023",
+      "source_suppliers": [
+        "7602081190"
+      ],
+      "eligible": [
+        "7602081190"
+      ],
+      "assigned": [
+        "7602081190"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2760435519026000347",
+      "source_suppliers": [
+        "7604015122"
+      ],
+      "eligible": [
+        "7604015122"
+      ],
+      "assigned": [
+        "7604015122"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=2760611835626000325",
+      "source_suppliers": [
+        "7728658430"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3040300464026000009",
+      "source_suppliers": [
+        "2204089272"
+      ],
+      "eligible": [
+        "2204089272"
+      ],
+      "assigned": [
+        "2204089272"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3041109128326000004",
+      "source_suppliers": [
+        "2221005804"
+      ],
+      "eligible": [
+        "2221005804"
+      ],
+      "assigned": [
+        "2221005804"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3041111568926000004",
+      "source_suppliers": [
+        "2221005804"
+      ],
+      "eligible": [
+        "2221005804"
+      ],
+      "assigned": [
+        "2221005804"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3041117157026000011",
+      "source_suppliers": [
+        "2204003349"
+      ],
+      "eligible": [
+        "2204003349"
+      ],
+      "assigned": [
+        "2204003349"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3121502442026000034",
+      "source_suppliers": [
+        "1215158342"
+      ],
+      "eligible": [
+        "1215158342"
+      ],
+      "assigned": [
+        "1215158342"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3490510113026000048",
+      "source_suppliers": [
+        "6686117152"
+      ],
+      "eligible": [
+        "6686117152"
+      ],
+      "assigned": [
+        "6686117152"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3490510113026000050",
+      "source_suppliers": [
+        "2224139620"
+      ],
+      "eligible": [
+        "2224139620"
+      ],
+      "assigned": [
+        "2224139620"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3490700194126000057",
+      "source_suppliers": [
+        "2700059300"
+      ],
+      "eligible": [
+        "2700059300"
+      ],
+      "assigned": [
+        "2700059300"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3530001222126000061",
+      "source_suppliers": [
+        "5313015090"
+      ],
+      "eligible": [
+        "5313015090"
+      ],
+      "assigned": [
+        "5313015090"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3530001222126000064",
+      "source_suppliers": [
+        "5313006585"
+      ],
+      "eligible": [
+        "5313006585"
+      ],
+      "assigned": [
+        "5313006585"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3530001222126000065",
+      "source_suppliers": [
+        "5313006909"
+      ],
+      "eligible": [
+        "5313006909"
+      ],
+      "assigned": [
+        "5313006909"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3530002297426000030",
+      "source_suppliers": [
+        "5321139878"
+      ],
+      "eligible": [
+        "5321139878"
+      ],
+      "assigned": [
+        "5321139878"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3530100340626000004",
+      "source_suppliers": [
+        "7826019311"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3530900561326000012",
+      "source_suppliers": [
+        "5321059365"
+      ],
+      "eligible": [],
+      "assigned": [],
+      "statuses": [
+        "not_found"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3532105847426000132",
+      "source_suppliers": [
+        "5321168124"
+      ],
+      "eligible": [
+        "5321168124"
+      ],
+      "assigned": [
+        "5321168124"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3532105847426000137",
+      "source_suppliers": [
+        "5321201325"
+      ],
+      "eligible": [
+        "5321201325"
+      ],
+      "assigned": [
+        "5321201325"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3532105847426000139",
+      "source_suppliers": [
+        "5321194780"
+      ],
+      "eligible": [
+        "5321194780"
+      ],
+      "assigned": [
+        "5321194780"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3570200374926000026",
+      "source_suppliers": [
+        "5753072275"
+      ],
+      "eligible": [
+        "5753072275"
+      ],
+      "assigned": [
+        "5753072275"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3570200383726000024",
+      "source_suppliers": [
+        "5753072275"
+      ],
+      "eligible": [
+        "5753072275"
+      ],
+      "assigned": [
+        "5753072275"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3570200474226000028",
+      "source_suppliers": [
+        "5753072275"
+      ],
+      "eligible": [
+        "5753072275"
+      ],
+      "assigned": [
+        "5753072275"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3570200507026000026",
+      "source_suppliers": [
+        "5753072275"
+      ],
+      "eligible": [
+        "5753072275"
+      ],
+      "assigned": [
+        "5753072275"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3570200527026000026",
+      "source_suppliers": [
+        "5753072275"
+      ],
+      "eligible": [
+        "5753072275"
+      ],
+      "assigned": [
+        "5753072275"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3570200536926000025",
+      "source_suppliers": [
+        "5753072275"
+      ],
+      "eligible": [
+        "5753072275"
+      ],
+      "assigned": [
+        "5753072275"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3570200541826000023",
+      "source_suppliers": [
+        "5753072275"
+      ],
+      "eligible": [
+        "5753072275"
+      ],
+      "assigned": [
+        "5753072275"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3570200543226000026",
+      "source_suppliers": [
+        "5753072275"
+      ],
+      "eligible": [
+        "5753072275"
+      ],
+      "assigned": [
+        "5753072275"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3570200545726000024",
+      "source_suppliers": [
+        "5753072275"
+      ],
+      "eligible": [
+        "5753072275"
+      ],
+      "assigned": [
+        "5753072275"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3570200547126000030",
+      "source_suppliers": [
+        "5753072275"
+      ],
+      "eligible": [
+        "5753072275"
+      ],
+      "assigned": [
+        "5753072275"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3570200578526000017",
+      "source_suppliers": [
+        "5753072275"
+      ],
+      "eligible": [
+        "5753072275"
+      ],
+      "assigned": [
+        "5753072275"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3570201165126000026",
+      "source_suppliers": [
+        "5753072275"
+      ],
+      "eligible": [
+        "5753072275"
+      ],
+      "assigned": [
+        "5753072275"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3571100143426000037",
+      "source_suppliers": [
+        "5535010215"
+      ],
+      "eligible": [
+        "5535010215"
+      ],
+      "assigned": [
+        "5535010215"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3575400041026000005",
+      "source_suppliers": [
+        "5753075420"
+      ],
+      "eligible": [
+        "5753075420"
+      ],
+      "assigned": [
+        "5753075420"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3761600955726000043",
+      "source_suppliers": [
+        "7602081190"
+      ],
+      "eligible": [
+        "7602081190"
+      ],
+      "assigned": [
+        "7602081190"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3762700392726000390",
+      "source_suppliers": [
+        "7606134982"
+      ],
+      "eligible": [
+        "7606134982"
+      ],
+      "assigned": [
+        "7606134982"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3762700392726000397",
+      "source_suppliers": [
+        "7604234237"
+      ],
+      "eligible": [
+        "7604234237"
+      ],
+      "assigned": [
+        "7604234237"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    },
+    {
+      "url": "https://zakupki.gov.ru/epz/contract/contractCard/common-info.html?reestrNumber=3762700392726000398",
+      "source_suppliers": [
+        "7813686734"
+      ],
+      "eligible": [
+        "7813686734"
+      ],
+      "assigned": [
+        "7813686734"
+      ],
+      "statuses": [
+        "mapped"
+      ]
+    }
+  ]
+}

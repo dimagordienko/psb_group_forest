@@ -224,6 +224,7 @@ def selected_registry(path, signature, candidates):
 
 
 def run(db, path):
+    """Подбираем кандидатов по одному снимку МСП. Совпадение имени не доказывает участие в сделке."""
     events = db.execute(
         """SELECT e.*,n.case_ref,n.url,
                   CASE WHEN n.case_ref LIKE 'eis:contract:%' THEN n.body ELSE concat_ws(E'\\n',n.title,n.body) END AS body

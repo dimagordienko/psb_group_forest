@@ -5,6 +5,11 @@
 !engine/
 !migrations/
 !tests/
+!start.py
+!preload/
+preload/*
+!preload/history.zip
+!preload/manifest.json
 **/__pycache__
 **/*.pyc
 **/.env*

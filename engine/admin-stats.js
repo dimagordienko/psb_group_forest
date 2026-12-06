@@ -40,10 +40,16 @@
   }
 
   function render(stats) {
+    const registry = stats.registry
+    byId('registry-status').textContent = !registry ? 'Учебный поток использует отдельный справочник.' :
+      !registry.has_rows ? 'Нет записей в рабочем реестре МСП. Архив доступен. Для обработки новых компаний выполните python start.py --full.' :
+      registry.release ? 'Реестр МСП от ' + registry.release + '. Актуальность по паспорту до ' + registry.valid_until + '.' :
+      'Используется локальный справочник data/registry.csv. Дата и полнота среза неизвестны.'
     const duration = value => value == null ? '—' : fmt(value) + ' с'
     const labels = {
       filter: 'До отсева фильтром', empty: 'До разбора без фактов', failure: 'До остановки разбора',
       event: 'До первого решения по событию', delivery: 'От одобрения до кабинета',
+      received_to_cabinet: 'Положительное событие · от записи в БД до ленты кабинета',
       waiting: 'Ожидают ручной проверки', review: 'Завершённое ожидание проверки',
     }
     const timing = stats.timing || {groups: {}, records: []}
@@ -51,10 +57,14 @@
       Object.entries(timing.groups).map(([key, values]) => [
         esc(labels[key] || key), fmt(values.count), duration(values.median), duration(values.p95),
       ]))
-    table('timing-records', ['Поступление', 'Источник', 'Запись', 'До решения', 'Ручная проверка', 'От одобрения до кабинета'],
+    table('timing-records', ['Поступление', 'Источник', 'Запись', 'До решения', 'Ручная проверка', 'От одобрения до кабинета', 'От поступления до кабинета'],
       timing.records.map(r => [esc(timestamp(r.received)), esc(r.source),
         esc(r.title) + (r.event_id ? ' · №' + r.event_id : ''), duration(r.decision),
-        duration(r.review) + (r.reviewing ? ' · ожидает' : ''), duration(r.delivery)]))
+        duration(r.review) + (r.reviewing ? ' · ожидает' : ''), duration(r.delivery), duration(r.received_to_cabinet)]))
+    const demand = stats.demand_hypotheses
+    metrics('hypothesis-counts', [['Внутренние записи по компаниям',demand.records],
+      ['События-гипотезы',demand.events], ['Прошли проверку оснований',demand.eligible_events],
+      ['Уникальные ИНН для проверки спроса',demand.eligible_companies]])
     const demo = byId('stats-dataset').value === 'demo'
     byId('news-cohort-title').textContent = demo ? 'Новости демопотока' : 'Новости рабочего потока'
     outcomeCharts.distribution(byId('news-outcomes'), stats.news_outcomes)
@@ -110,7 +120,7 @@
     metrics('coverage', [
       ['Компаний в реестре', stats.coverage.registry_companies],
       ['Компаний с сигналами', stats.coverage.companies_with_signals],
-      ['Публикаций без привязки ИНН', stats.coverage.unmapped_publications],
+      ['Публикаций с неразрешённым сопоставлением факта', stats.coverage.publications_with_unresolved_mapping],
     ])
     table('errors', ['Время', 'Этап', 'Источник', 'Ошибка', 'Запуск'],
       stats.errors.map(row => [
@@ -128,7 +138,7 @@
     request?.abort()
     const controller = new AbortController()
     request = controller
-    const query = new URLSearchParams({dataset: byId('stats-dataset').value, period})
+    const query = new URLSearchParams({dataset: byId('stats-dataset').value, scope:'direct', period})
     byId('stats-loading').hidden = false
     byId('stats-error').hidden = true
     byId('stats-content').hidden = true
@@ -179,6 +189,8 @@
     download('psb-statistics.json', 'application/json', JSON.stringify(data, null, 2)))
   byId('stats-csv').addEventListener('click', () => {
     const rows = [['Метрика', 'Значение'], ...data.summary.map(card => [card.label, card.value])]
+    rows.push(['Гипотезы · записей по компаниям',data.demand_hypotheses.records],
+      ['Гипотезы · уникальных ИНН для проверки',data.demand_hypotheses.eligible_companies])
     const csv = rows.map(row => row.map(value => '"' + String(value).replaceAll('"', '""') +
       '"').join(';')).join('\r\n')
     download('psb-statistics.csv', 'text/csv;charset=utf-8', '\uFEFF' + csv)

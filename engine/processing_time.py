@@ -43,7 +43,7 @@ def mean_first_decision(db, now):
     ).fetchone()
 
 
-def measurements(db, start, end, now, ids=None):
+def measurements(db, start, end, now, ids=None, *, exclude_source=None):
     if not db.execute("""SELECT 1 FROM information_schema.columns
         WHERE table_schema=current_schema() AND table_name='news' AND column_name='received_at'""").fetchone():
         return []
@@ -58,22 +58,24 @@ def measurements(db, start, end, now, ids=None):
                extract(epoch FROM (CASE WHEN e.id IS NULL THEN n.finished_at
                                       ELSE e.first_decision_at END - n.received_at))::float8 AS decision,
                extract(epoch FROM (e.available_at-e.validated_at))::float8 AS delivery,
+               extract(epoch FROM (e.available_at-n.received_at))::float8 AS received_to_cabinet,
                (e.review_started_at IS NOT NULL) AS reviewing,
                extract(epoch FROM CASE WHEN e.review_started_at IS NULL THEN e.review_wait
                    ELSE coalesce(e.review_wait,interval '0') + (%(now)s-e.review_started_at)
                    END)::float8 AS review
         FROM news n LEFT JOIN events e ON e.news_id=n.id
         WHERE n.received_at IS NOT NULL AND n.status<>'retracted'
+          AND (%(exclude_source)s::text IS NULL OR n.source <> %(exclude_source)s)
           AND (%(start)s::timestamptz IS NULL OR n.received_at >= %(start)s)
           AND (%(end)s::timestamptz IS NULL OR n.received_at < %(end)s)
           AND (%(ids)s::int[] IS NULL OR n.id=ANY(%(ids)s))
         ORDER BY n.received_at DESC,n.id,e.id
     """,
-        {"start": start, "end": end, "now": now, "ids": ids},
+        {"start": start, "end": end, "now": now, "ids": ids,"exclude_source":exclude_source},
     ).fetchall()
     for row in rows:
         row["received"] = row["received"].isoformat()
-        for key in ("decision", "delivery", "review"):
+        for key in ("decision", "delivery", "review", "received_to_cabinet"):
             if row[key] is not None and row[key] < 0:
                 row[key] = None
     return rows
@@ -94,13 +96,15 @@ def distribution(values):
     return {"count": len(ordered), "median": percentile(0.5), "p95": percentile(0.95)}
 
 
-def timing_stats(db, start, end, now):
-    rows = measurements(db, start, end, now)
+def timing_stats(db, start, end, now, *, exclude_source=None):
+    rows = measurements(db, start, end, now, exclude_source=exclude_source)
     groups = {}
     for row in rows:
         groups.setdefault(row["outcome"], []).append(row["decision"])
         if row["delivery"] is not None:
             groups.setdefault("delivery", []).append(row["delivery"])
+        if row["received_to_cabinet"] is not None:
+            groups.setdefault("received_to_cabinet", []).append(row["received_to_cabinet"])
         if row["review"] is not None:
             groups.setdefault("waiting" if row["reviewing"] else "review", []).append(
                 row["review"]

@@ -78,6 +78,7 @@ def report_run_failure(db, trace):
 
 
 def cycle(db, folder, registry, cfg, items=(), stage="all", now=None, *, handoff=None):
+    """В watch передаём разбор рабочему потоку, чтобы долгая модель не задержала следующий сбор."""
     now = now or datetime.now(timezone.utc)
     policy = read(ROOT / "config/rules.yaml")
     trace = Trace(db, folder, cfg, registry, stage)

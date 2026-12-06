@@ -1,0 +1,89 @@
+{
+  "snapshot_population": {
+    "rejected": 1093,
+    "passed": 24,
+    "mapped": 3,
+    "ambiguous": 3
+  },
+  "reviewed": 23,
+  "baseline": {
+    "ambiguous": {
+      "review": 2,
+      "direct": 1
+    },
+    "mapped": {
+      "direct": 3
+    },
+    "passed": {
+      "direct": 3,
+      "review": 2
+    },
+    "rejected": {
+      "none": 8,
+      "direct": 2,
+      "review": 2
+    }
+  },
+  "current_filter_by_baseline_group": {
+    "ambiguous": {
+      "accepted": {
+        "review": 2,
+        "direct": 1
+      }
+    },
+    "mapped": {
+      "accepted": {
+        "direct": 3
+      }
+    },
+    "passed": {
+      "accepted": {
+        "direct": 3,
+        "review": 2
+      }
+    },
+    "rejected": {
+      "rejected": {
+        "none": 8,
+        "direct": 2,
+        "review": 2
+      }
+    }
+  },
+  "identity": {
+    "assigned_articles": 3,
+    "verified": 2,
+    "correct": 2,
+    "wrong": 0,
+    "unverified": 1,
+    "precision_verified": 1.0,
+    "cases": [
+      {
+        "url": "https://ufa.rbc.ru/ufa/01/09/2026/6a9711359a7947229ce5a3c0",
+        "mapped_inns": [
+          "0245958560"
+        ],
+        "reference_inn": "0245958560",
+        "result": "correct"
+      },
+      {
+        "url": "https://ufa.rbc.ru/ufa/17/08/2026/6a8332659a794712e96908a1",
+        "mapped_inns": [
+          "0207007820"
+        ],
+        "reference_inn": "0207007820",
+        "result": "correct"
+      },
+      {
+        "url": "https://chr.rbc.ru/chr/freenews/69c64d5d9a7947bc1f55e1f2",
+        "mapped_inns": [
+          "4824064673"
+        ],
+        "reference_inn": null,
+        "result": "unverified"
+      }
+    ]
+  },
+  "snapshot_sha256": "78ce254323c5e9c01b579117a47e911ee9fb45fd9e2907eed3ec72ee623eb134",
+  "publications_sha256": "1c3e7b4debbd716e7d4b3d7ba9dde17ab50db4a2966c0aaee1d86eaba7f3ce60"
+}

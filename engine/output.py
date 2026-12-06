@@ -32,6 +32,7 @@ def safe_cell(value):
 
 
 def run(db, folder, now=None):
+    """Обновляем выгрузки и историю. Запись в журнале ещё не гарантирует показ в браузере."""
     sent = 0
     export(
         db,

@@ -116,6 +116,7 @@ def indexed_contract(row):
 
 
 def run(db, rules, progress=None, *, now=None, limit=None):
+    """Сначала читаем структурированные контракты. Сбой модели не должен остановить их разбор."""
     from .llm import ModelError, ProviderUnavailable, infer
 
     def current_time():
@@ -240,6 +241,7 @@ def process(db, row, rules, infer):
 
 
 def save_events(db, row, events):
+    """Фиксируем факты и окончание разбора вместе, в транзакции вызывающего кода."""
     for event in events:
         db.execute(
             """INSERT INTO events(news_id,event_type,subject,object,quote,claimed_inn,

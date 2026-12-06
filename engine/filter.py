@@ -10,6 +10,7 @@ def is_negated(text, position):
 
 
 def run(db, rules):
+    """Берём только new. Отсев завершает обработку, прошедшие записи забирает парсер."""
     rows = db.execute(
         "SELECT * FROM news WHERE status='new' FOR UPDATE SKIP LOCKED"
     ).fetchall()

@@ -1,5 +1,7 @@
 # Запуск и проверка конвейера
 
+Для первого запуска команды используйте `python start.py`. Подробно о двух вариантах поставки, подготовке полного реестра и проверке содержимого панелей написано в [инструкции по предзагрузке](preload.md). Обычный Compose тоже запускает импорт автоматически.
+
 ## Быстрая проверка через Docker
 
 Из корня проекта заполните POSTGRES_PASSWORD в .env по образцу .env.example, если окружение ещё не настроено. Затем выполните команды в PowerShell.
@@ -10,11 +12,32 @@ docker compose up -d --build --wait
 docker compose ps -a
 docker compose logs migrations
 docker compose exec -T app python -m alembic current
-docker compose exec -T -e LLM_URL= app python -m unittest discover -v
 docker compose exec -T -e LLM_URL= app python main.py demo --out /app/runtime/check-demo
 ~~~
 
-Ожидается здоровый PostgreSQL, завершение migrations с кодом 0 и запущенный app. Текущая ревизия проекта — 0002. Для первого прогона используйте новую папку. Чистое демо даёт 11 обработанных новостей, 5 валидных событий и 8 сигналов. Файлы появятся в runtime/docker/check-demo. Повторный запуск в той же папке сохраняет эти результаты без новых уведомлений.
+Проверьте здоровый PostgreSQL, завершение migrations с кодом 0 и запущенные app, monitor, early и contacts. Вывод `alembic current` должен содержать head текущего checkout. В версии со справочником контактов это 0008. Для первого прогона используйте новую папку. Чистое демо даёт 11 обработанных новостей, 5 валидных событий и 6 сигналов. Файлы появятся в runtime/docker/check-demo. Повторный запуск в той же папке сохраняет эти результаты без новых уведомлений.
+
+Для тестов создайте отдельную временную БД. Команда ниже сохраняет адрес PostgreSQL и реквизиты подключения из контейнера и подменяет только имя БД.
+
+~~~powershell
+$db = 'test_' + [guid]::NewGuid().ToString('N')
+docker compose exec -T -e TEST_DB=$db postgres sh -ec 'createdb -U "$POSTGRES_USER" "$TEST_DB"'
+if ($LASTEXITCODE) { throw 'Не удалось создать временную БД' }
+try {
+    docker compose exec -T -e TEST_DB=$db -e LLM_URL= app python -c "import os,sys,unittest;os.environ['DATABASE_URL']=os.environ['DATABASE_URL'].rsplit('/',1)[0]+'/'+os.environ['TEST_DB'];sys.exit(not unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.discover('tests',top_level_dir='.')).wasSuccessful())"
+    if ($LASTEXITCODE) { throw 'Тесты завершились с ошибкой' }
+} finally {
+    docker compose exec -T -e TEST_DB=$db postgres sh -ec 'dropdb -U "$POSTGRES_USER" "$TEST_DB"'
+}
+~~~
+
+### Проверка установки на чистой машине
+
+1. Клонируйте зафиксированную ревизию в пустую папку. Если версия ещё не закоммичена, укажите отдельно SHA коммита, патч с новыми файлами и его SHA-256. В этом случае результат относится только к сочетанию коммита и патча.
+2. Создайте новый `.env` по `.env.example` с непустым `POSTGRES_PASSWORD`. Оставьте ключи провайдеров пустыми для проверки структурированных записей и локальных правил. Не переносите рабочие `runtime/`, реестр, том PostgreSQL или старые контакты.
+3. Выполните команды запуска выше. В отдельной копии на том же Docker Engine задайте уникальный Compose project name, уникальный тег общей сборки у migrations, app, monitor и early через override, а также свободный `MONITOR_PORT`. База не требует публикации порта 5432. Если выбран порт 0, фактический адрес покажет `docker compose port monitor 8080`. Используйте одинаковые `-p`, `--env-file` и `-f` во всех командах проверки.
+4. Откройте `/admin`, `/client` и `/api/client/triggers?dataset=all`. В чистой БД архивная выдача пуста до импорта. Запросите `docker compose logs contacts` и `docker compose exec -T contacts python -c "import pymupdf"`. При пустой очереди отсутствие обращений за выписками ФНС ожидаемо.
+5. Проверьте разделение данных: уведомления учебного прогона должны оставаться в папке демо. Для проверки сохранности контактов тесты используют отдельную БД и адрес в тестовом домене. Рабочую адресную книгу такими записями не пополняйте.
 
 Без Docker активируйте venv, задайте DATABASE_URL для своей PostgreSQL и выполните python -m unittest discover -v и python main.py demo --out runtime/check-demo.
 

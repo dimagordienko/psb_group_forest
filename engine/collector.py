@@ -178,6 +178,7 @@ def adapter_for(cfg):
 
 
 def store_page(db, page):
+    """Учитываем исправления и удаления в той же порции, что и новые публикации."""
     counts = Counter(skipped=page.skipped, warnings=page.warnings)
     for entry in page.items:
         if entry.replaces_url and entry.replaces_url != entry.publication.url:

@@ -141,6 +141,7 @@ def record_collection_failure(db, source, entrypoint, error):
 
 
 def save_publication(db, publication, *, retracted=False, incomplete=False):
+    """Сериализуем запись одной новости, чтобы повторная доставка не создала второй факт."""
     item = Publication.model_validate(publication).model_dump()
     with db.transaction(), db.cursor(row_factory=dict_row) as cur:
         # Every writer takes this lock before reading candidate rows. A page holds it

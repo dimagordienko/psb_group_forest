@@ -2,7 +2,7 @@
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ранние сигналы · ПСБ</title>
 <style>
-body{margin:auto;padding:24px;max-width:1100px;background:#f3f6fa;color:#132e52;font:16px/1.5 system-ui}
+
 nav{display:flex;gap:20px;flex-wrap:wrap}a{color:#19558e}h1{margin-bottom:0}h2{margin-top:32px}h3{margin:0}
 article,details{background:white;padding:18px;margin:12px 0;border-radius:12px;border:1px solid #dbe4ef}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:10px}.grid article{margin:0}
@@ -12,16 +12,21 @@ blockquote{margin:12px 0;border-left:3px solid #819bb7;padding-left:14px}p,li{ov
 td,th{padding:10px;border-bottom:1px solid #dbe4ef;white-space:nowrap}td:first-child,th:first-child{text-align:left}th{background:#e6eef8}
 blockquote{white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
-<nav><a href="/admin">Рабочие запуски</a><a href="/admin?view=history">История РБК</a><a href="/admin?view=eis">Контракты ЕИС</a><a href="/early?view=chats">Чаты и воронка</a><a href="/early">Ранние сигналы</a><a href="/early?view=demand">Компании и гипотезы</a><a href="/early?view=demand-history">Спрос за месяц</a><a href="/client/prospects">Кабинет клиента ↗</a></nav>
-<h1>Ранние отраслевые сигналы</h1><p id="status" role="status">Загрузка…</p>
-<main id="report"></main>
+<link rel="stylesheet" href="/cabinet.css"><body class="early"><aside><div class="brand"><i aria-hidden="true"></i>ПСБ</div><nav aria-label="Разделы мониторинга"><a href="/admin">Рабочие запуски</a><a href="/admin?view=stats">Статистика конвейера</a><a href="/admin?view=history">История РБК</a><a href="/admin?view=eis">Контракты ЕИС</a><a href="/early?view=chats">Чаты и воронка</a><a href="/early">Ранние сигналы</a><a href="/early?view=demand">Компании и гипотезы</a><a href="/early?view=demand-history">Спрос за месяц</a></nav>
+<footer><a href="/client/prospects">Кабинет клиента ↗</a></footer></aside><main><header class="mast"><h1>Ранние отраслевые сигналы</h1></header><p id="status" role="status">Загрузка…</p>
+<p><a href="/early?sample=archive">Архив рынка</a> · <a href="/early?view=chats&amp;sample=archive">Архив чатов</a> · <a href="/early?view=demand&amp;sample=archive">Архив региональных сигналов</a></p>
+<div id="report"></div></main>
 <script>
+for(const link of document.querySelectorAll('aside nav a')){
+ if(link.pathname===location.pathname && link.search===location.search)link.setAttribute('aria-current','page')
+}
 const el=id=>document.getElementById(id)
 function add(parent,tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;parent.append(n);return n}
 function link(p,url,title){const a=add(p,'a',title);if(/^https:\/\//.test(url)){a.href=url;a.target='_blank';a.rel='noopener noreferrer'}}
 function pct(v){return (v>0?'+':'')+v.toFixed(2)+' %'}
 const showChats=new URLSearchParams(location.search).get('view')==='chats'
 const archive=new URLSearchParams(location.search).get('view')==='demand-history'
+const frozen=!archive&&new URLSearchParams(location.search).get('sample')==='archive'
 let lastReport
 const showDemand=archive||new URLSearchParams(location.search).get('view')==='demand'
 if(showDemand)document.title=document.querySelector('h1').textContent=archive?'Региональный спрос за месяц':'Компании и региональный спрос'
@@ -152,11 +157,12 @@ function chatView(p,c){
 }
 async function refresh(){
  try{
- const r=await fetch(archive?'/demand-history.json':'/early.json',{cache:'no-store'});if(!r.ok)throw Error()
+ const r=await fetch(archive?'/demand-history.json':frozen?'/early-archive.json':'/early.json',{cache:'no-store'});if(!r.ok)throw Error()
  const d=await r.json();if(archive&&!d.regional){el("status").textContent="Нет архива. Запустите engine.demand_replay по инструкции README.";return}if(d.scope!=="RU"){el("status").textContent="Ожидаем российский срез.";return}if(!d.at){el('status').textContent='Ожидаем первый сбор. Проверьте docker compose logs early.';return}
  const stale=Date.now()-Date.parse(d.at)>3600000
  el('status').textContent='Срез от '+new Date(d.at).toLocaleString('ru-RU')+(stale?' · Устарел, проверьте сервис early':'')+' · Ошибок источников и расчёта '+d.errors.length
  if(archive)el("status").textContent="Исторический расчёт на "+d.regional.as_of+" · отдельно от рабочего потока"
+ if(frozen)el("status").textContent="Архивный срез от "+new Date(d.at).toLocaleString('ru-RU')+" · не обновляется в реальном времени"
  const revision=d.at+String(d.export_revision||0)
  if(showDemand&&lastReport===revision&&!archive)return
  const p=document.createDocumentFragment()
@@ -203,5 +209,5 @@ async function refresh(){
  el('report').replaceChildren(p)
  }catch{el('status').textContent='Ошибка обновления. Проверьте соединение.'}
 }
-refresh();if(!archive)setInterval(refresh,60000)
+refresh();if(!archive&&!frozen)setInterval(refresh,60000)
 </script></html>

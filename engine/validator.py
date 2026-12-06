@@ -75,6 +75,14 @@ def _cancelled(event):
     return bool(CANCELLATION.search(event["quote"]))
 
 
+def _trusted(event, cfg):
+    return bool(
+        event.get("verified_document")
+        or event["source"] in cfg["trusted_sources"]
+        or event["url"] in cfg["confirmed_urls"]
+    )
+
+
 def _candidate_rank(event, cfg, now):
     checked_date = date(event.get("event_date") or event["published"])
     fresh = checked_date is not None and timedelta(
@@ -84,8 +92,7 @@ def _candidate_rank(event, cfg, now):
     return (
         not _is_primary(event),
         event["url"] in cfg["blocked_urls"],
-        event["source"] not in cfg["trusted_sources"]
-        and event["url"] not in cfg["confirmed_urls"],
+        not _trusted(event, cfg),
         event["map_status"] != "mapped",
         bool(event["warning"]),
         not fresh,
@@ -119,6 +126,7 @@ def _reason(code, event, related, checked_date):
                 "published": event["published"],
                 "freshness_date": checked_date.isoformat() if checked_date else None,
                 "related_publications": references,
+                **({"verified_document": event["verified_document"]} if event.get("verified_document") else {}),
             },
         },
         ensure_ascii=False,
@@ -128,6 +136,7 @@ def _reason(code, event, related, checked_date):
 
 
 def evaluate(events, cfg, now):
+    """Сравниваем связанные факты на заданный момент. Гипотезы спроса проверяем отдельно."""
     results = {}
     by_fact = defaultdict(list)
     cancelled_facts = set()
@@ -175,10 +184,7 @@ def evaluate(events, cfg, now):
             continue
         key = _fact_key(event)
         by_fact[key].append(event)
-        trusted = (
-            event["source"] in cfg["trusted_sources"]
-            or event["url"] in cfg["confirmed_urls"]
-        )
+        trusted = _trusted(event, cfg)
         if (
             event["case_ref"]
             and event["url"] not in cfg["blocked_urls"]
@@ -231,10 +237,7 @@ def evaluate(events, cfg, now):
                 codes.append("invalid_date")
             if event["url"] in cfg["blocked_urls"]:
                 codes.append("blocked")
-            if (
-                event["source"] not in cfg["trusted_sources"]
-                and event["url"] not in cfg["confirmed_urls"]
-            ):
+            if not _trusted(event, cfg):
                 codes.append("unconfirmed")
 
             matches = json.loads(event["matches"])
@@ -310,10 +313,14 @@ def evaluate(events, cfg, now):
 
 
 def run(db, cfg, now):
+    content = ",n.title,n.body" if cfg.get("confirmed_facts") else ""
     events = db.execute(
-        """SELECT e.*,n.source,n.url,n.published,n.case_ref,n.status AS news_status
-           FROM events e JOIN news n ON n.id=e.news_id"""
+        f"""SELECT e.*,n.source,n.url,n.published,n.case_ref,n.status AS news_status{content}
+            FROM events e JOIN news n ON n.id=e.news_id"""
     ).fetchall()
+    if cfg.get("confirmed_facts"):
+        from .document_evidence import verify_receipts
+        verify_receipts(events, cfg, now)
     results = evaluate(events, cfg, now)
     for event_id, decision in results.items():
         db.execute(

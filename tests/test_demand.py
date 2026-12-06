@@ -139,6 +139,47 @@ class DemandTests(unittest.TestCase):
             groups, _ = demand.procurement(items, NOW, [])
             self.assertFalse(groups["77", demand.ELECTRIC]["rising"])
 
+    def test_remove_all_regional_notices_of_one_day(self):
+        baseline = [award(10, 21), award(11, 24, "99")]
+        # 1/2 -> 3/5. Removing either mixed day leaves 2/3. Removing the
+        # sector-only day leaves 2/4, exactly the baseline share.
+        rows = [
+            *baseline,
+            award(1, 1),
+            award(2, 1, "99"),
+            award(3, 2),
+            award(4, 2, "99"),
+            award(5, 3),
+            award(5, 3),
+        ]
+
+        def result(items):
+            return next(
+                s
+                for s in regional.analyze([], [], early.SECTORS, items, NOW, [])[
+                    "signals"
+                ]
+                if s["sector"] == demand.ELECTRIC
+            )
+
+        s = result(rows)
+        day = (NOW - timedelta(days=3)).date().isoformat()
+        self.assertEqual(s["eis"]["day_check"], {"tested": 3, "sensitive_dates": [day]})
+        self.assertIn(day, s["question"])
+        self.assertEqual((s["ready"], s["channels"]), (True, ["eis"]))
+
+        robust = result(rows + [award(6, 4)])
+        self.assertEqual(
+            robust["eis"]["day_check"], {"tested": 4, "sensitive_dates": []}
+        )
+        self.assertIn("любой один день", robust["question"])
+        self.assertEqual(robust["score"], 1)
+        two_days = result([*baseline, award(1, 1), award(2, 2)])
+        self.assertEqual(len(two_days["eis"]["day_check"]["sensitive_dates"]), 2)
+        flat = result([*baseline, award(1, 1)])
+        self.assertIsNone(flat["eis"]["day_check"])
+        self.assertFalse(flat["ready"])
+
     def test_news(self):
         for title, stage in [
             ("В Москве построят завод", "plan"),

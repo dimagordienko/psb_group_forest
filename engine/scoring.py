@@ -60,6 +60,33 @@ CONTRACT_RESULT = re.compile(
     re.IGNORECASE,
 )
 
+# Only the archive adapter emits this single-document rendering. Do not mix debt
+# totals with tender prices, infer annual revenue or score the risk of default.
+FNS_BALANCE = re.compile(
+    r"По данным ФНС на (?P<as_of>\d{2}\.\d{2}\.\d{4}) .+? \(ИНН (?P<inn>\d{10})\)"
+    r" имеет задолженность перед ФНС в сумме (?P<total>\d+\.\d{2}) ₽ "
+    r"\(основной долг (?P<principal>\d+\.\d{2}), пени (?P<penalty>\d+\.\d{2}), "
+    r"штрафы (?P<fine>\d+\.\d{2})\)\."
+)
+
+
+def tax_materiality(event):
+    """Separately expose the published liability and its unknown relative burden."""
+    data = {"status": "unknown", "total_rub": None, "as_of": None,
+            "revenue_rub": None, "debt_to_revenue": None}
+    if event.get("source") != "archive-fns-debt":
+        return data
+    match = FNS_BALANCE.fullmatch(event.get("quote") or "")
+    if not match or match["inn"] != event.get("inn"):
+        return data
+    if Decimal(match["total"]) != sum(Decimal(match[k]) for k in ("principal","penalty","fine")):
+        return data
+    try:
+        as_of = datetime.strptime(match["as_of"], "%d.%m.%Y").date().isoformat()
+    except ValueError:
+        return data
+    return {**data, "total_rub":match["total"], "as_of":as_of}
+
 
 def score(kind, quote):
     if kind not in ("tender", "contract"):

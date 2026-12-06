@@ -1,0 +1,31 @@
+{
+  "sha256": "e173c6b0e6432d50f9a9166119fd15e20649970a040c2b7eaa52dc1bd45b94f4",
+  "product_policy": "P1.1",
+  "before": {
+    "rows": 210,
+    "events": 108,
+    "by_type": {
+      "contract": 202,
+      "tax": 6,
+      "tender": 2
+    }
+  },
+  "current_view": {
+    "rows": 108,
+    "events": 108,
+    "by_type": {
+      "contract": 101,
+      "tax": 6,
+      "tender": 1
+    }
+  },
+  "unassessed_rows_in_current_view": 0,
+  "removed_products": {
+    "Банковская гарантия": 1,
+    "Накопительный счёт": 101
+  },
+  "tax": {
+    "source_amount_known": 6,
+    "relative_burden_known": 0
+  }
+}

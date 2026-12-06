@@ -9,6 +9,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from .database import ROOT, database_url, schema_for, upgrade
+from .rules import current_policy, historical_product
 
 RUNTIME = ROOT / "runtime"
 LIVE = "Рабочий поток"
@@ -101,7 +102,10 @@ def save(db, events=(), prospects=(), *, refresh=False, alerts=False, importing=
         return inserted_events
 
 
-def feed(db, dataset):
+def feed(db, dataset, *, policy_view="current"):
+    if policy_view not in {"current", "recorded"}:
+        raise ValueError("Неизвестный режим продуктовых правил")
+    policy = current_policy() if policy_view == "current" else {}
     result = {}
     for record in db.execute(
         """SELECT active,payload FROM client_history WHERE category='event'
@@ -111,16 +115,20 @@ def feed(db, dataset):
         row = record["payload"]
         if not record["active"] and row["origin"] == LIVE:
             row["origin"] = PAST
+        row = historical_product(row, policy, recorded=policy_view == "recorded")
+        if row is None:
+            continue
         result.setdefault((row["event_key"], row["kind"], row["product"]), row)
     return list(result.values())
 
 
-def candidates(db):
+def candidates(db, dataset="all"):
     unique = {}
     archives = set()
     live = False
     for record in db.execute("""SELECT event_key,active,payload FROM client_history
-            WHERE category='prospect' ORDER BY active DESC,origin DESC,id DESC"""):
+            WHERE category='prospect' AND (%s='all' OR active)
+            ORDER BY active DESC,origin DESC,id DESC""", (dataset,)):
         row = record["payload"]
         if record["active"]:
             live = True
@@ -136,7 +144,7 @@ def candidates(db):
     }
 
 
-def notices(db, after):
+def notices(db, after, *, active_only=False):
     if after is None:
         return {
             "cursor": db.execute(
@@ -144,12 +152,30 @@ def notices(db, after):
             ).fetchone()["n"],
             "items": [],
         }
+    # Read the page and the watermark in one database snapshot. When no more
+    # visible items remain, skip retired alerts without making a slow reader
+    # spend its next polling intervals advancing through empty pages.
     rows = db.execute(
-        """SELECT id,event_key,payload->>'company' AS company,payload->>'inn' AS inn,
-        payload->>'quote' AS quote FROM client_history WHERE notify AND id>%s ORDER BY id LIMIT 50""",
-        (after,),
+        """SELECT w.high_water,p.* FROM (
+            SELECT greatest(coalesce(max(id),0),%s) AS high_water FROM client_history WHERE notify
+        ) w LEFT JOIN (
+            SELECT h.id,h.event_key,h.payload->>'company' AS company,
+                   h.payload->>'inn' AS inn,h.payload->>'quote' AS quote
+            FROM client_history h WHERE h.notify AND h.id>%s AND (
+                NOT %s OR EXISTS (
+                    SELECT 1 FROM client_history c WHERE c.category='event'
+                    AND c.event_key=h.event_key AND c.origin=h.origin AND c.active
+                )
+            ) ORDER BY h.id LIMIT 50
+        ) p ON true ORDER BY p.id""",
+        (after, after, active_only),
     ).fetchall()
-    return {"cursor": rows[-1]["id"] if rows else after, "items": rows}
+    cursor = rows[-1]["id"] if len(rows) == 50 else rows[0]["high_water"]
+    items = [
+        {k: v for k, v in row.items() if k != "high_water"}
+        for row in rows if row["id"] is not None
+    ]
+    return {"cursor": cursor, "items": items}
 
 
 def publish(db, folder, cards):
@@ -165,6 +191,8 @@ def publish(db, folder, cards):
         ("eis-week-", "eis-month-")
     ):
         label = "Архив ЕИС"
+    elif folder.parent == RUNTIME and folder.name.startswith("fns-debt-"):
+        label = "Архив ФНС"
     elif folder.parent == RUNTIME and folder.name.startswith("rbc-history-"):
         label = "Архив РБК"
     elif folder == RUNTIME / "tender-public-replay":
@@ -200,6 +228,7 @@ def publish(db, folder, cards):
 
 
 def backfill(root=RUNTIME):
+    """Догружаем сохранённые решения без повторной рассылки и перезаписи существующих карточек."""
     from .monitor import client_history, client_row, demand_snapshot
 
     with connection(root, write=True) as db:
@@ -231,8 +260,8 @@ def backfill(root=RUNTIME):
         )
         print(
             "Client history",
-            len(feed(db, "all")),
-            "offers,",
+            len(feed(db, "all", policy_view="recorded")),
+            "recorded offers,",
             len(candidates(db)["regional"]["opportunities"]),
             "prospects",
         )

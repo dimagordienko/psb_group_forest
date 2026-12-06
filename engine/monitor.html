@@ -1,11 +1,11 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ПСБ · Мониторинг событий</title>
+<title>Панель разработчика · ПСБ</title>
 <link rel="stylesheet" href="/cabinet.css">
-<body class="admin"><aside><div class="brand"><i aria-hidden="true"></i>ПСБ</div><nav aria-label="Разделы мониторинга"><a id="live-tab" href="/admin">Рабочие запуски</a><a id="stats-tab" href="/admin?view=stats">Статистика конвейера</a><a id="history-tab" href="/admin?view=history">История РБК</a><a id="eis-tab" href="/admin?view=eis">Контракты ЕИС</a><a href="/early?view=chats">Чаты и воронка</a><a href="/early">Ранние сигналы</a><a href="/early?view=demand">Компании и гипотезы</a><a href="/early?view=demand-history">Спрос за месяц</a></nav><footer><a href="/client">Кабинет клиента ↗</a></footer></aside><main><div id="monitor-view"><header class="mast"><div><div class="role">Кабинет администратора</div><h1 id="page-title">Обработка новостей</h1></div><label>История запусков<select id="runs" aria-label="История запусков"></select></label></header><span id="connection">Подключение…</span>
+<body class="admin"><aside><div class="brand"><i aria-hidden="true"></i>ПСБ</div><nav aria-label="Разделы мониторинга"><a id="live-tab" href="/admin">Рабочие запуски</a><a id="stats-tab" href="/admin?view=stats">Статистика конвейера</a><a id="history-tab" href="/admin?view=history">История РБК</a><a id="eis-tab" href="/admin?view=eis">Контракты ЕИС</a><a id="fns-tab" href="/admin?view=fns">Архив ФНС</a><a href="/early?view=chats">Чаты и воронка</a><a href="/early">Ранние сигналы</a><a href="/early?view=demand">Компании и гипотезы</a><a href="/early?view=demand-history">Спрос за месяц</a></nav><footer><a href="/client">Кабинет клиента ↗</a></footer></aside><main><div id="monitor-view"><header class="mast"><div><div class="role">Панель разработчика</div><h1 id="page-title">Обработка новостей</h1></div><label>История запусков<select id="runs" aria-label="История запусков"></select></label></header><span id="connection">Подключение…</span>
 <p id="clock"></p><div id="issues"></div><div class="cards" id="cards"></div><p id="funnel"></p>
 <div class="grid"><section><h2>Этапы запуска</h2><p id="run-duration"></p><div id="steps"></div></section>
 <section><h2>Публикации запуска</h2>
-<div class="bar"><input id="search" placeholder="Заголовок, ИНН, источник…" aria-label="Поиск"><select id="filter" aria-label="Отбор"><option value="all">Все публикации</option><option value="pass">Прошли фильтр</option><option value="reject">Отсеяны</option><option value="pending">Ждут решения</option><option value="mapped">Найдено юрлицо</option><option value="ambiguous">Несколько кандидатов</option><option value="invalid">Есть отклонённое событие</option><option value="signal">Есть сигнал</option></select></div>
+<div class="bar"><label class="company-search"><span class="lens" aria-hidden="true"></span><input id="search" placeholder="Заголовок, ИНН, источник…" aria-label="Поиск"></label><select id="filter" aria-label="Отбор"><option value="all">Все публикации</option><option value="pass">Прошли фильтр</option><option value="reject">Отсеяны</option><option value="pending">Ждут решения</option><option value="mapped">Найдено юрлицо</option><option value="ambiguous">Несколько кандидатов</option><option value="invalid">Есть отклонённое событие</option><option value="signal">Есть сигнал</option></select></div>
 <p class="muted">Раскройте заголовок, чтобы увидеть ключевые слова, цитату, результат сопоставления и рекомендации.</p><div id="list"></div></section></div></div>
 <section id="stats-view" hidden>
 <header class="stats-header"><div><div class="role">Панель разработчика</div><h1>Статистика конвейера</h1></div><div class="stats-actions">
@@ -13,8 +13,9 @@
 <div class="segments" id="stats-period"><button data-period="24h">24 часа</button><button data-period="7d">7 дней</button><button class="active" data-period="30d">30 дней</button><button data-period="all">Всё время</button></div>
 <button id="stats-refresh" class="button primary">Обновить</button><button id="stats-csv" class="button secondary" disabled>Экспорт CSV</button><button id="stats-json" class="button secondary" disabled>Скачать JSON</button>
 <label class="auto-toggle"><input id="stats-auto" type="checkbox" checked> Авто</label></div></header>
-<p class="stats-note">Воронка показывает текущий статус публикаций, собранных за выбранный период. Счётчики источников и дубликатов накопительные.</p>
+<p class="stats-note">Сводка и воронка прямых событий показывают решения по входящим публикациям выбранного периода. Публикации, события и продукты считаются в разных единицах. Гипотезы спроса вынесены отдельно. Журнал запусков охватывает весь конвейер. Счётчики источников и дубликатов накопительные.</p>
 <div id="stats-updated" class="stats-updated" role="status"></div>
+<p id="registry-status" class="stats-note" role="status"></p>
 <div id="stats-loading" class="skeleton-grid"><div></div><div></div><div></div><div></div></div>
 <div id="stats-error" class="load-error" role="alert" hidden><span id="stats-message">Не удалось загрузить статистику.</span><button id="stats-retry" class="button secondary">Повторить</button></div>
 <div id="stats-content" hidden>
@@ -24,13 +25,14 @@
 <section class="stats-section outcome-card"><h2>Контракты ЕИС</h2><p id="eis-cohort" class="chart-caption"></p><div id="eis-outcomes"></div></section>
 </div>
 <section class="stats-section"><h2>Совпадения каналов спроса</h2><p class="chart-caption">Связка — два или более разных каналов в одном готовом региональном сигнале. Ниже показан вклад каждого канала в последнем рабочем и архивном срезах.</p><div class="links-grid" id="admin-links"></div></section>
+<section class="stats-section"><h2>Прямые события</h2><div id="summary-cards" class="summary-cards"></div></section>
+<section class="stats-section"><h2>Компании по гипотезам спроса</h2><p class="chart-caption">Период определяется датой записи гипотезы. Один ИНН может подходить под несколько оснований. Такой подбор сам по себе не подтверждает сделку.</p><div id="hypothesis-counts" class="quality"></div></section>
 <details class="tech-details"><summary>Подробные метрики и журналы</summary>
-<section class="stats-section"><h2>Сводка</h2><div id="summary-cards" class="summary-cards"></div></section>
 <section class="stats-section"><h2>Время обработки</h2>
-<p>От поступления в базу до первого решения, включая очередь. Для событий с предложением отдельно измеряем время от одобрения до сохранения в ленте кабинета. Период выбирается по поступлению записи. Прочерк означает отсутствие замера.</p>
+<p>Замеры прямых событий начинаются при записи в БД. Для подтверждённых фактов фиксируется первое сохранение в ленте кабинета. Масштаб интервала не включает ожидание планировщика до сбора и обновления вкладки браузера. Прочерк означает отсутствие замера.</p>
 <div id="timing-summary" class="data-table"></div>
 <details><summary>Последние 100 записей с начала измерений за выбранный период</summary><div id="timing-records" class="data-table"></div></details></section>
-<section class="stats-section"><h2>Воронка пайплайна</h2><div id="stats-funnel" class="funnel"></div></section>
+<section class="stats-section"><h2>Воронка прямых событий</h2><div id="stats-funnel" class="funnel"></div></section>
 <div class="stats-grid">
 <section class="stats-section"><h2>Причины отказов</h2><div id="rejections" class="data-table"></div></section>
 <section class="stats-section"><h2>Источники</h2><div id="sources" class="data-table"></div></section>
@@ -50,9 +52,9 @@ const stages={collect:'Сборщик',filter:'Фильтр',parse:'Парсер
 const states={ok:'Готово',warning:'Есть ошибки',error:'Ошибка',running:'В работе',wait:'Ожидает'}
 const badge=(s,t)=>'<span class="tag '+s+'">'+esc(t)+'</span>',stamp=t=>new Date(t*1000).toLocaleString('ru-RU')
 const params=new URLSearchParams(location.search)
-const headings={live:'Обработка новостей',history:'Разбор истории РБК',eis:'История контрактов ЕИС'}
-const requested=params.get('view'),view=['history','eis'].includes(requested)?requested:'live'
-const category=r=>/^eis-(week|month)-/.test(r.folder)?'eis':r.folder.startsWith('rbc-history-')?'history':'live'
+const headings={live:'Обработка новостей',history:'Разбор истории РБК',eis:'История контрактов ЕИС',fns:'Архив сведений ФНС о задолженности'}
+const requested=params.get('view'),view=['history','eis','fns'].includes(requested)?requested:'live'
+const category=r=>r.folder.startsWith('fns-debt-')?'fns':/^eis-(week|month)-/.test(r.folder)?'eis':r.folder.startsWith('rbc-history-')?'history':'live'
 el(view+'-tab').setAttribute('aria-current','page')
 el('page-title').textContent=headings[view]
 let data,selected=params.get('run')||'',signature=''

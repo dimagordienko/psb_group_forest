@@ -151,10 +151,13 @@ def procurement(rows, now, blocked):
         for sector in classify(r.get("codes") or []):
             item["sectors"].setdefault(sector, r)
     totals = defaultdict(lambda: [0, 0])
+    recent_by_day = Counter()
     groups = defaultdict(lambda: [[], []])
     for (region, key), item in notices.items():
         period = int((end - item["day"]).days < 15)
         totals[region][period] += 1
+        if period:
+            recent_by_day[region, item["day"]] += 1
         for sector, r in item["sectors"].items():
             groups[region, sector][period].append((key, item, r))
     result = {}
@@ -170,6 +173,18 @@ def procurement(rows, now, blocked):
             and trend(a, n, b - 1, m - 1)
             and (len(days) > 2 or min(days.values()) >= 2)
         )
+        # Drop a whole registration day, including unrelated regional notices
+        # from the denominator. Dropping a day without sector notices cannot
+        # invalidate a rising trend.
+        day_check = None
+        if rising:
+            sensitive_dates = [
+                day.isoformat()
+                for day, size in sorted(days.items())
+                if len(days) - 1 < 2
+                or not trend(a, n, b - size, m - recent_by_day[region, day])
+            ]
+            day_check = {"tested": len(days), "sensitive_dates": sensitive_dates}
         evidence = [
             {
                 "kind": "eis",
@@ -197,6 +212,7 @@ def procurement(rows, now, blocked):
             "days": len(days),
             "rising": rising,
             "stable": stable,
+            "day_check": day_check,
             "evidence": evidence,
             "previous_notices": [k for k, _, _ in before],
             "excluded": sorted(
@@ -539,6 +555,16 @@ def combine(sectors, chats, markets, news, contracts, now, blocked, geo, moving)
         chat = local.get((region, sector), {})
         quotes = [dict(q, kind="chat") for q in chat.get("evidence", [])]
         stats = eis.get((region, sector))
+        if stats and stats["day_check"]:
+            dates = stats["day_check"]["sensitive_dates"]
+            detail = (
+                "Если исключить все извещения региона за "
+                + " или ".join(dates)
+                + ", критерии роста перестают выполняться."
+                if dates
+                else "Рост сохраняется, даже если исключить все извещения региона за любой один день второго периода."
+            )
+            question = detail + " " + question
         evidence = (
             articles
             + quotes

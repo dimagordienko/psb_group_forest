@@ -96,7 +96,7 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(len(run["news"]), 11)
         self.assertEqual(sum(n["passed"] for n in run["news"]), 10)
         self.assertEqual(
-            sum(len(e["products"]) for n in run["news"] for e in n["events"]), 8
+            sum(len(e["products"]) for n in run["news"] for e in n["events"]), 6
         )
 
     def test_statistics_counts_a_publication_cohort_and_records_the_run(self):
@@ -111,7 +111,7 @@ class Pipeline(unittest.TestCase):
             """SELECT count(DISTINCT news_id) FROM events e JOIN triggers t ON t.event_id=e.id
                WHERE e.status='validated' AND t.active=1 AND t.notified_at IS NOT NULL"""
         )[0][0])
-        self.assertLess(outcomes["delivered"], 8)  # Multiple products can share a publication.
+        self.assertLess(outcomes["delivered"], 6)  # Multiple products can share a publication.
         self.db.execute("UPDATE triggers SET notified_at=NULL")
         awaiting = stats_payload(self.db, params, now=self.now)["news_outcomes"]
         self.assertNotIn("delivered", awaiting)
@@ -119,7 +119,7 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(json.loads(json.dumps(stats))["quality"]["duplicates"], 0)
         counts = {row["key"]: row["value"] for row in stats["summary"]}
         self.assertEqual((counts["collected"], counts["filtered"], counts["validated"]), (11, 10, 5))
-        self.assertEqual(counts["triggers"] + counts["risk_signals"], 8)
+        self.assertEqual(counts["triggers"] + counts["risk_signals"], 6)
         self.assertEqual(stats["coverage"]["companies_with_signals"], 2)
         self.assertIsNone(stats["quality"]["llm_calls"])
         later = stats_payload(
@@ -132,7 +132,7 @@ class Pipeline(unittest.TestCase):
         self.assertEqual((collected["value"], collected["change"]), (0, -100))
         self.assertEqual(
             self.rows("SELECT status, errors, collected, triggers FROM pipeline_runs"),
-            [("ok", 0, 11, 8)],
+            [("ok", 0, 11, 6)],
         )
 
     def test_statistics_records_collection_failure_without_stopping_cycle(self):
@@ -156,7 +156,7 @@ class Pipeline(unittest.TestCase):
         self.assertEqual({r["inn"]: r["bonus"] for r in boosted},
                          {"7700000016": 6, "7700000023": 0})
         self.assertEqual((self.folder / "ranking.json").read_bytes(), original)
-        self.assertEqual(self.rows("select count(*) from stream"), [(8,)])
+        self.assertEqual(self.rows("select count(*) from stream"), [(6,)])
 
     def test_demo_and_repeat(self):
         self.tick(self.items)
@@ -168,13 +168,13 @@ class Pipeline(unittest.TestCase):
                      AND table_name <> 'alembic_version' ORDER BY table_name"""
             ),
             [
-                ("client_history",), ("collection_state",), ("events",), ("news",),
+                ("client_history",), ("collection_state",), ("company_contacts",), ("events",), ("news",),
                 ("pipeline_errors",), ("pipeline_runs",), ("publication_origins",),
                 ("publication_revisions",), ("triggers",),
             ],
         )
         self.assertEqual(self.rows("select count(*) from news"), [(11,)])
-        self.assertEqual(self.rows("select count(*) from stream"), [(8,)])
+        self.assertEqual(self.rows("select count(*) from stream"), [(6,)])
         self.assertEqual(
             self.rows("select potential_rub,opportunities from companies order by inn"),
             [(120000000, 2), (2500000, 2)],
@@ -185,7 +185,7 @@ class Pipeline(unittest.TestCase):
                 .read_text(encoding="utf8")
                 .splitlines()
             ),
-            8,
+            6,
         )
         self.assertEqual(
             {
@@ -211,7 +211,7 @@ class Pipeline(unittest.TestCase):
         self.now += timedelta(days=31)
         self.tick()
         self.assertFalse(self.rows("select * from stream"))
-        self.assertEqual(self.rows("select count(*) from triggers"), [(8,)])
+        self.assertEqual(self.rows("select count(*) from triggers"), [(6,)])
 
     def test_trust_and_block(self):
         self.cfg["trusted_sources"] = []
@@ -282,7 +282,7 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(
             self.rows("select count(*) from events where status='validated'"), [(1,)]
         )
-        self.assertEqual(self.rows("select count(*) from stream"), [(2,)])
+        self.assertEqual(self.rows("select count(*) from stream"), [(1,)])
 
     def test_money(self):
         self.assertEqual(scoring.score("tender", "за 1,2 млрд руб.")[1], 1200000000)
@@ -347,7 +347,10 @@ class Pipeline(unittest.TestCase):
             ]
         )
         actual = {r[0] for r in self.rows("select distinct event_type from stream")}
-        self.assertEqual(actual, set(read(ROOT / "config/rules.yaml")))
+        types = set(read(ROOT / "config/rules.yaml"))
+        validated = {r[0] for r in self.rows("select distinct event_type from events where status='validated'")}
+        self.assertEqual(validated, types)
+        self.assertEqual(actual, types - {"jobs"})  # Hiring alone does not establish a cash surplus.
 
     def test_watch_repeats_every_five_minutes(self):
         args = ["main.py", "watch", "--out", str(self.folder / "watch")]

@@ -7,6 +7,8 @@ from datetime import datetime, timedelta, timezone
 
 from .outcome_charts import news_outcomes
 from .processing_time import timing_stats
+from .regional import KIND as HYPOTHESIS_KIND
+from .regional import SOURCE as HYPOTHESIS_SOURCE
 
 PERIODS = {"24h": 1, "7d": 7, "30d": 30}
 SUMMARY = (
@@ -18,7 +20,7 @@ SUMMARY = (
     ("rejected", "Отклонено"),
     ("triggers", "Предложения"),
     ("risk_signals", "Риск-сигналы"),
-    ("notified", "Отправлено уведомлений"),
+    ("notified", "Строк записано в журнал уведомлений"),
 )
 FUNNEL = (
     ("collected", "Публикации"),
@@ -27,7 +29,7 @@ FUNNEL = (
     ("mapped", "Сопоставление"),
     ("validated", "Валидация"),
     ("signals", "Сигналы"),
-    ("notified", "Уведомления"),
+    ("notified", "Строк в журнале уведомлений"),
 )
 
 
@@ -104,15 +106,33 @@ def stats_payload(db, params, *, now=None):
     now = now or datetime.now(timezone.utc)
     start, end = period_bounds(params, now=now)
     bounds = {"start": start, "end": end}
+    scope = params.get("scope", ["all"])[0]
+    if scope not in {"all", "direct"}:
+        raise ValueError("Ожидается scope=direct или scope=all")
+    # Existing API consumers can still request the original combined cohort.
+    # The admin panel explicitly requests direct publications.
+    direct = scope == "direct"
+    demand = db.execute(
+        """SELECT count(DISTINCT n.id) AS records,
+                  count(e.id) AS events,
+                  count(e.id) FILTER (WHERE n.status='parsed' AND e.status='hypothesis') AS eligible_events,
+                  count(DISTINCT e.inn) FILTER (WHERE n.status='parsed' AND e.status='hypothesis') AS eligible_companies
+           FROM news n LEFT JOIN events e ON e.news_id=n.id AND e.event_type=%(kind)s
+           WHERE n.source=%(source)s
+             AND (%(start)s::timestamptz IS NULL OR n.collected::timestamptz >= %(start)s)
+             AND n.collected::timestamptz < %(end)s""",
+        dict(bounds, kind=HYPOTHESIS_KIND, source=HYPOTHESIS_SOURCE),
+    ).fetchone()
     cohort = """WITH selected_news AS (
         SELECT id,status,keywords,parse_attempts FROM news
         WHERE (%(start)s::timestamptz IS NULL OR collected::timestamptz >= %(start)s)
           AND collected::timestamptz < %(end)s
+          AND (NOT %(direct)s OR source<>%(synthetic)s)
     ), selected_events AS (
         SELECT e.id,e.news_id,e.inn,e.event_type,e.map_status,e.status,e.reason
         FROM events e JOIN selected_news n ON n.id=e.news_id
     ), selected_triggers AS (
-        SELECT t.kind,t.product,t.inn,t.company,t.notified_at
+        SELECT t.kind,t.product,t.inn,t.company,t.notified_at,t.active
         FROM triggers t JOIN selected_events e ON e.id=t.event_id
     ) """
 
@@ -127,14 +147,15 @@ def stats_payload(db, params, *, now=None):
                 (SELECT count(*) FROM selected_events WHERE nullif(inn,'') IS NOT NULL) AS mapped,
                 (SELECT count(*) FROM selected_events WHERE status='validated') AS validated,
                 (SELECT count(*) FROM selected_events WHERE status='rejected') AS rejected,
-                (SELECT count(*) FROM selected_triggers WHERE kind='sale') AS triggers,
-                (SELECT count(*) FROM selected_triggers WHERE kind='risk') AS risk_signals,
+                (SELECT count(*) FROM selected_triggers WHERE kind='sale' AND active=1) AS triggers,
+                (SELECT count(*) FROM selected_triggers WHERE kind='risk' AND active=1) AS risk_signals,
                 (SELECT count(*) FROM selected_triggers WHERE notified_at IS NOT NULL) AS notified""",
-            values,
+            dict(values, direct=direct, synthetic=HYPOTHESIS_SOURCE),
         ).fetchone()
 
     counts = metrics(bounds)
     previous = metrics({"start": start - (end - start), "end": start}) if start else {}
+    bounds.update(direct=direct, synthetic=HYPOTHESIS_SOURCE)
     summary = []
     for key, label in SUMMARY:
         before = previous.get(key)
@@ -219,13 +240,13 @@ def stats_payload(db, params, *, now=None):
     ).fetchall()
     trigger_types = db.execute(
         cohort
-        + """SELECT product AS name,count(*) AS count FROM selected_triggers
+        + """SELECT product AS name,count(*) AS count FROM selected_triggers WHERE active=1
                     GROUP BY product ORDER BY count DESC,name""",
         bounds,
     ).fetchall()
     companies = db.execute(
         cohort
-        + """SELECT inn,max(company) AS company,count(*) AS n FROM selected_triggers
+        + """SELECT inn,max(company) AS company,count(*) AS n FROM selected_triggers WHERE active=1
                     GROUP BY inn ORDER BY n DESC,inn LIMIT 10""",
         bounds,
     ).fetchall()
@@ -247,7 +268,9 @@ def stats_payload(db, params, *, now=None):
                     (SELECT count(*) FROM selected_news n
                      WHERE NOT EXISTS (SELECT 1 FROM selected_events e
                         WHERE e.news_id=n.id AND nullif(e.inn,'') IS NOT NULL)) AS unmapped,
-                    (SELECT count(DISTINCT inn) FROM selected_triggers) AS companies
+                    (SELECT count(DISTINCT inn) FROM selected_triggers WHERE active=1) AS companies,
+                    (SELECT count(DISTINCT news_id) FROM selected_events
+                       WHERE map_status IN ('not_found','ambiguous','conflict','error')) AS unresolved
                     FROM selected_news""",
         bounds,
     ).fetchone()
@@ -261,7 +284,9 @@ def stats_payload(db, params, *, now=None):
 
     return {
         "updated_at": now.isoformat(),
-        "timing": timing_stats(db, start, end, now),
+        "timing": timing_stats(db, start, end, now, exclude_source=HYPOTHESIS_SOURCE if direct else None),
+        "scope": scope,
+        "demand_hypotheses": demand,
         "period": {"from": start.isoformat() if start else None, "to": end.isoformat()},
         "summary": summary,
         "news_outcomes": news_outcomes(db, bounds),
@@ -288,5 +313,6 @@ def stats_payload(db, params, *, now=None):
             "registry_companies": None,
             "companies_with_signals": pending["companies"],
             "unmapped_publications": pending["unmapped"],
+            "publications_with_unresolved_mapping": pending["unresolved"],
         },
     }

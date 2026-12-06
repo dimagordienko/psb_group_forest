@@ -60,10 +60,19 @@ class Feed(Contract):
         return self
 
 
+class ConfirmedFact(Contract):
+    revision_sha256: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
+    document_sha256: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
+    document_url: NonEmpty
+    archive: NonEmpty
+    corpus: list[NonEmpty] = Field(default_factory=list)
+
+
 class Settings(Contract):
     feeds: list[Feed]
     trusted_sources: list[NonEmpty] = Field(default_factory=list)
     confirmed_urls: list[NonEmpty] = Field(default_factory=list)
+    confirmed_facts: list[ConfirmedFact] = Field(default_factory=list)
     blocked_urls: list[NonEmpty] = Field(default_factory=list)
     max_age_days: int = Field(default=30, ge=0)
     interval_seconds: int = Field(default=300, gt=0)
