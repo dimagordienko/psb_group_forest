@@ -50,25 +50,15 @@ def settings():
     return cfg
 
 
-def deploy(user):
-    cfg = settings()
+def ssh_command(cfg, user=None):
+    """Keep the Windows/OpenSSH host profile in effect, including its default User."""
     user = user or cfg.get("YC_SSH_USER", "")
-    if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*", user):
-        raise ValueError("Supply the VM account via --user or YC_SSH_USER.")
+    if user and not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*", user):
+        raise ValueError("Invalid SSH user")
     host = str(ipaddress.IPv4Address(cfg["YC_VM_HOST"]))
-    port = int(cfg.get("YC_SSH_PORT", 22))
-    if not 1 <= port <= 65535:
-        raise ValueError("Invalid SSH port")
-    key = Path(cfg["YC_SSH_KEY_PATH"]).expanduser().resolve(strict=True)
     ssh = [
         "ssh",
-        "-F",
-        os.devnull,
         "-T",
-        "-p",
-        str(port),
-        "-i",
-        str(key),
         "-o",
         "BatchMode=yes",
         "-o",
@@ -79,11 +69,28 @@ def deploy(user):
         "ForwardAgent=no",
         "-o",
         "StrictHostKeyChecking=accept-new",
-        "-o",
-        f'UserKnownHostsFile="{(key.parent / "known_hosts").as_posix()}"',
     ]
-    target = user + "@" + host
-    print(f"Uploading {SOURCE.name} to {target}:{port} via SSH", flush=True)
+    if cfg.get("YC_SSH_PORT"):
+        port = int(cfg["YC_SSH_PORT"])
+        if not 1 <= port <= 65535:
+            raise ValueError("Invalid SSH port")
+        ssh.extend(["-p", str(port)])
+    if cfg.get("YC_SSH_KEY_PATH"):
+        key = Path(cfg["YC_SSH_KEY_PATH"]).expanduser().resolve(strict=True)
+        ssh.extend(
+            [
+                "-i",
+                str(key),
+                "-o",
+                f'UserKnownHostsFile="{(key.parent / "known_hosts").as_posix()}"',
+            ]
+        )
+    return ssh, f"{user}@{host}" if user else host
+
+
+def deploy(user):
+    ssh, target = ssh_command(settings(), user)
+    print(f"Uploading {SOURCE.name} to {target} via SSH", flush=True)
     # Keep bytes unchanged so the client can check the deployed build fingerprint.
     code = SOURCE.read_bytes()
     response = subprocess.run(

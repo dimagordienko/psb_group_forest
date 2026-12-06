@@ -39,7 +39,30 @@ try {
 4. Откройте `/admin`, `/client` и `/api/client/triggers?dataset=all`. В чистой БД архивная выдача пуста до импорта. Запросите `docker compose logs contacts` и `docker compose exec -T contacts python -c "import pymupdf"`. При пустой очереди отсутствие обращений за выписками ФНС ожидаемо.
 5. Проверьте разделение данных: уведомления учебного прогона должны оставаться в папке демо. Для проверки сохранности контактов тесты используют отдельную БД и адрес в тестовом домене. Рабочую адресную книгу такими записями не пополняйте.
 
-Без Docker активируйте venv, задайте DATABASE_URL для своей PostgreSQL и выполните python -m unittest discover -v и python main.py demo --out runtime/check-demo.
+### Локальные тесты
+
+Активируйте окружение и установите зависимости из `requirements.txt`. Нужны работающий PostgreSQL, утилиты `createdb` и `dropdb` в PATH и право создавать базы. Пример PowerShell использует один сервер и одну роль для всех команд. Приглашение ввода принимает адрес вида `postgresql://user@localhost:5432` без имени базы и завершающего слеша. Для пароля можно использовать pgpass.
+
+~~~powershell
+$server = Read-Host 'Адрес PostgreSQL'
+$db = 'msp_test_' + [guid]::NewGuid().ToString('N')
+$previous = $env:DATABASE_URL
+createdb --maintenance-db="$server/postgres" $db
+if ($LASTEXITCODE) { throw 'Не удалось создать тестовую БД' }
+try {
+    $env:DATABASE_URL = "$server/$db"
+    python -X utf8 -m unittest discover -v
+    if ($LASTEXITCODE) { throw 'Ошибка тестов' }
+    python -X utf8 main.py demo --out "runtime/$db"
+    if ($LASTEXITCODE) { throw 'Ошибка демо' }
+} finally {
+    $env:DATABASE_URL = $previous
+    dropdb --maintenance-db="$server/postgres" $db
+    if ($LASTEXITCODE) { Write-Warning "Проверьте удаление базы $db" }
+}
+~~~
+
+Файлы демо останутся в `runtime`. Для повторной проверки создайте новую базу.
 
 ## Реальная выгрузка ФНС с докачкой
 
@@ -74,10 +97,10 @@ docker compose exec -T app python main.py once --out /app/runtime/check-stages -
 | Этап | Что проверить |
 |---|---|
 | collect | Новые URL видны в news со статусом new |
-| filter | Совпадения переходят в accepted. Отказы получают parsed с пустыми keywords |
-| parse | События появляются в events, а исходная новость получает parsed. При ошибке модели остаётся accepted |
+| filter | Совпадения переходят в accepted. Отказы получают parsed и пояснение с префиксом «Отсеяно» в keywords |
+| parse | После успешного разбора новость получает parsed, даже если событий нет. При отложенном повторе проверьте parse_after и parse_error |
 | map | map_status показывает результат поиска. У найденной единственной компании заполнен inn |
-| validate | is_valid показывает допуск. Причина отказа видна в reason |
+| validate | Проверьте status и JSON в reason. При needs_manual_review поле is_valid остаётся NULL |
 | rules | Есть активные записи triggers по допущенным событиям |
 | notify | В папке вывода есть companies.csv и stream.csv. Новые уведомления добавляются в notifications.jsonl |
 

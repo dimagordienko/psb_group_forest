@@ -1,0 +1,46 @@
+# Use together with compose.yaml. Existing local deployments are unchanged.
+services:
+  migrations:
+    environment:
+      PRELOAD: "on"
+      VPS_UID: ${APP_UID:-10001}
+      VPS_GID: ${APP_GID:-10001}
+  registry:
+    image: psb-msp-app
+    user: "${APP_UID:-10001}:${APP_GID:-10001}"
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+    volumes:
+      - ./runtime/docker:/app/runtime
+    command: ["python", "-m", "engine.vps_registry"]
+  app:
+    depends_on:
+      registry:
+        condition: service_completed_successfully
+  early:
+    depends_on:
+      registry:
+        condition: service_completed_successfully
+  public:
+    image: psb-msp-app
+    user: "${APP_UID:-10001}:${APP_GID:-10001}"
+    restart: unless-stopped
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-psb}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-psb}
+    volumes:
+      - ./runtime/docker:/app/runtime:ro
+      - ./config:/app/config:ro
+      - ./data:/app/data:ro
+    ports:
+      - "${PUBLIC_BIND_IP:-0.0.0.0}:${PUBLIC_PORT:-80}:8080"
+    command: ["python", "-m", "engine.public_site"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/api/client/notifications', timeout=6).read()"]
+      interval: 20s
+      timeout: 8s
+      retries: 5
+      start_period: 15s

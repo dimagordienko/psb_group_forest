@@ -89,11 +89,17 @@ services:
     environment:
       DATABASE_URL: *database_url
       MONITOR_BIND: 0.0.0.0
+      LLM_URL: ${LLM_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_KEY: ${LLM_KEY:-}
+      YANDEX_CLOUD_FOLDER: ${YANDEX_CLOUD_FOLDER:-}
+      YANDEX_CLOUD_API_KEY: ${YANDEX_CLOUD_API_KEY:-}
+      YANDEX_CLOUD_MODEL: ${YANDEX_CLOUD_MODEL:-}
     ports:
       - "127.0.0.1:${MONITOR_PORT:-8080}:8080"
     volumes:
       - ./runtime/docker:/app/runtime:ro
-      - ./config/rules.yaml:/app/config/rules.yaml:ro
-      - ./data/registry.csv:/app/data/registry.csv:ro
+      - ./config:/app/config:ro
+      - ./data:/app/data:ro
 volumes:
   pgdata:

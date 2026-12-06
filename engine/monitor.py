@@ -1,4 +1,4 @@
-"""Read-only local dashboard and per-cycle snapshots."""
+"""Local dashboard, isolated publication preview and per-cycle snapshots."""
 
 import csv
 import hashlib
@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from time import perf_counter
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import psycopg
@@ -18,7 +19,7 @@ from psycopg import sql
 from psycopg.rows import dict_row
 
 from . import client_history as history_store
-from . import contact_store, registry_update
+from . import contact_store, news_preview, registry_update
 from .database import DatabaseConfigurationError, database_url, schema_for
 from .pipeline_stats import stats_payload
 from .processing_time import mean_first_decision, mean_full_cycle, records
@@ -466,6 +467,58 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def do_POST(self):
+        if self.path != "/api/news-preview":
+            return self.send_error(404)
+        if self.headers.get_content_type() != "application/json" or self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
+            return self.send_json(403, {"error": "Откройте проверку в панели разработчика."})
+        now = datetime.now(timezone.utc)
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= 160000:
+                raise ValueError
+            options = news_preview.Input.model_validate_json(self.rfile.read(size))
+            item = options.publication(now)
+            if "\x00" in item.body + item.title:
+                raise ValueError
+        except ValueError:
+            return self.send_json(400, {"error": "Проверьте дату и текст новости (до 30 000 символов)."})
+        if not news_preview.busy.acquire(blocking=False):
+            return self.send_json(429, {"error": "Уже идёт проверка. Повторите через некоторое время."})
+        current = "collect"
+        started = stage_started = perf_counter()
+
+        def show(stage, state, message="", lines=()):
+            nonlocal current, stage_started
+            stamp = perf_counter()
+            current = stage
+            data = dict(stage=stage, state=state, message=message, lines=lines)
+            if state == "running":
+                stage_started = stamp
+            else:
+                start = started if stage == "done" else stage_started
+                data["duration_ms"] = round((stamp - start) * 1000, 3)
+            self.wfile.write((json.dumps(data, ensure_ascii=False) + "\n").encode())
+
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Accel-Buffering", "no")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            try:
+                result = news_preview.run(ROOT, item, options, now, show)
+            except ConnectionError:
+                return
+            except Exception as exc:
+                logging.getLogger(__name__).error("Preview failed at %s (%s)", current, type(exc).__name__)
+                show(current, "error", "Этап не завершён. Проверьте подключение к БД и файлы конфигурации.")
+                result = "Проверка прервана."
+            show("done", "done", result)
+        finally:
+            news_preview.busy.release()
+
     def do_GET(self):
         path = urlsplit(self.path).path
         mime = "application/json"
@@ -474,6 +527,10 @@ class Handler(BaseHTTPRequestHandler):
             and any(k in parse_qs(urlsplit(self.path).query) for k in ("view", "run"))
         ):
             body = Path(__file__).with_name("monitor.html").read_bytes()
+            mode = "Текст передаётся настроенной LLM." if os.getenv("LLM_URL") else "Парсер использует локальные шаблоны."
+            body = body.replace(b"<!--preview-mode-->", mode.encode())
+            example = news_preview.EXAMPLE.model_dump_json().replace("<", "\\u003c")
+            body = body.replace(b"<!--preview-example-->", example.encode())
             mime = "text/html"
         elif path == "/cabinet.css":
             body = Path(__file__).with_name("cabinet.css").read_bytes()
@@ -521,7 +578,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/client-notices.js":
             body = Path(__file__).with_name("client-notices.js").read_bytes()
             mime = "application/javascript"
-        elif path in ("/admin-stats.js", "/client-analytics.js", "/outcome-charts.js"):
+        elif path in ("/admin-stats.js", "/client-analytics.js", "/outcome-charts.js", "/news-preview.js"):
             body = Path(__file__).with_name(path[1:]).read_bytes()
             mime = "application/javascript"
         elif path == "/api/client/decision-time":
@@ -684,6 +741,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    from .provider import configure
+
+    configure()
     ThreadingHTTPServer(
         (os.getenv("MONITOR_BIND", "127.0.0.1"), 8080), Handler
     ).serve_forever()
