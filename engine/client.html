@@ -47,8 +47,8 @@
 </section>
 </main>
 <dialog id="signal-dialog" class="signal-dialog" aria-labelledby="dialog-title">
-  <header><div class="signal-heading"><h2 id="dialog-title">Карточка сигнала<span id="dialog-company"></span></h2><span id="dialog-date"></span></div>
-    <form method="dialog"><button aria-label="Закрыть карточку" autofocus>×</button></form>
+  <header><div class="signal-heading"><span id="dialog-date"></span><h2 id="dialog-title">Карточка сигнала<span id="dialog-company"></span></h2></div>
+    <form method="dialog"><button aria-label="Закрыть карточку" autofocus><span class="close-icon" aria-hidden="true"></span></button></form>
   </header>
   <div id="dialog-content"></div>
 </dialog>
@@ -120,21 +120,24 @@ function render(){
     const cardId='signal-'+index
     const company='<button type="button" class="card-name company-name" title="'+esc(r.company)+'" aria-haspopup="dialog" data-source="'+cardId+'">'+name+'</button><small>'+region+' · ИНН '+esc(r.inn)+'</small>'
     const origin='<small>'+esc([...new Set(group.map(x=>x.origin))].join(' · '))+'</small>'
-    const event=origin+'<span class="tag '+esc(r.significance)+'">'+esc(levels[r.significance])+'</span><small>'+(Number.isNaN(+date)?'':date.toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'}))+'</small><span class="tag">'+esc(types[r.event_type]||r.event_type)+'</span>'
+    const published=r.published&&!Number.isNaN(+date)?date.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'Europe/Moscow'}):''
+    const eventDate=published?'<time class="event-date" datetime="'+esc(date.toISOString())+'">'+esc(published)+'</time>':''
+    const event=eventDate+origin+'<span class="tag '+esc(r.significance)+'">'+esc(levels[r.significance])+'</span><span class="tag">'+esc(types[r.event_type]||r.event_type)+'</span>'
     const demo=el('dataset').value==='demo'
     const sources=[...new Set(group.map(item=>item.url
       ?'<a href="'+esc(item.url)+'" target="_blank" rel="noopener noreferrer">'+esc(item.source||'Открыть источник')+'</a>'
       :esc(item.source||'Источник не указан')))].join(' · ')
     const source=demo?'<a href="#'+cardId+'" data-source="'+cardId+'">Демоисточник</a>':sources
-    const published=r.published&&!Number.isNaN(+date)?date.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'Europe/Moscow'}):''
     const reasons=new Map()
     for(const item of group){
       const why=item.rationale||'Обоснование не указано'
       if(!reasons.has(why))reasons.set(why,new Set())
       reasons.get(why).add((item.kind==='risk'?'Риск · ':'')+item.product)
     }
+    const recommendations=Array.from(reasons,([why,products])=>
+      '<section class="signal-advice"><h3>'+esc([...products].join(' · '))+'</h3><p>'+esc(why)+'</p></section>'
+    ).join('')
     const primaryFields=[
-      ...Array.from(reasons,([why,products])=>[[...products].join(' · '),why]),
       ['Применимость',[...new Set(group.map(policyLabel))].join(' ')],
       ...(r.tax_materiality?[['Налоговая задолженность по данным на дату среза',r.tax_materiality.total_rub==null?'Сумма неизвестна':r.tax_materiality.total_rub+' ₽ · '+r.tax_materiality.as_of],
         ['Существенность для компании','Неизвестна. Нет сопоставимой выручки и сведений о погашении.']]:[]),
@@ -161,7 +164,7 @@ function render(){
     }).join('')
     const contactBlock='<dt>Контакты компании</dt><dd>'+(contacts||esc(missing[r.contact_status]||'Нет опубликованных контактов.')+(r.contact_checked?'<small>Последняя проверка · '+esc(new Date(r.contact_checked).toLocaleString('ru-RU'))+'</small>':''))+'</dd>'
     const card=
-      '<template id="'+cardId+'" data-company-name="'+name+'" data-published="'+esc(published)+'"><dl class="signal-overview">'+contactBlock+fieldRows(primaryFields)+(demo?'':'<dt>Источник</dt><dd>'+sources+'</dd>')+'</dl>'+details+'</template>'
+      '<template id="'+cardId+'" data-company-name="'+name+'" data-published="'+esc(published)+'">'+recommendations+'<dl class="signal-overview">'+fieldRows(primaryFields)+contactBlock+(demo?'':'<dt>Источник</dt><dd>'+sources+'</dd>')+'</dl>'+details+'</template>'
     const products=[...new Set(group.map(item=>'<div class="recommendation">'+
       (item.kind==='risk'?'<span class="risk-label">Риск</span> ':'')+productName(item.product)+(item.policy_view==='unassessed'?'<small>Применимость не установлена</small>':'')+'</div>'))].join('')
     const summary=events?r.quote:[...new Set(group.map(x=>x.rationale).filter(Boolean))].join(' ')

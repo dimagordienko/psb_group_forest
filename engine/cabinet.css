@@ -74,7 +74,7 @@ small {font-size:.9375rem}
 summary {list-style:none}
 summary::-webkit-details-marker {display:none}
 summary::before {content:"+"; display:inline-block; width:1.3em; color:var(--blue)}
-details[open]>summary::before {content:"?"}
+details[open]>summary::before {content:"-"}
 .interactive-row {cursor:pointer}
 .interactive-row:focus-within {background:#fafaff}
 .client .card-name {display:inline;padding:0;border:0;background:transparent;color:inherit;text-align:left;font-weight:700}
@@ -83,16 +83,42 @@ details[open]>summary::before {content:"?"}
 .signal-dialog[open] {display:flex;flex-direction:column}
 .signal-dialog::backdrop {background:rgb(21 24 56 / 58%)}
 .signal-dialog header {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px clamp(16px,4vw,36px);border-bottom:1px solid var(--line)}
-.signal-dialog header button {width:44px;height:44px;padding:0;font-size:28px;line-height:1;color:var(--blue)}
-#dialog-content {overflow:auto;overscroll-behavior:contain;padding:20px clamp(16px,4vw,36px)}
-.signal-dialog dl {margin:0;display:grid;grid-template-columns:minmax(8rem,1fr) minmax(0,2.5fr);gap:0 20px}
-.signal-dialog dt,.signal-dialog dd {margin:0;padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
-.signal-dialog dt {color:var(--muted)} .signal-dialog dd {white-space:pre-line}
-@media(max-width:560px){.signal-dialog dl {display:block}.signal-dialog dt {border:0;padding-bottom:0}.signal-dialog dd {padding-top:2px}}.signal-heading {display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 16px;min-width:0;overflow-wrap:anywhere}
-#dialog-date {color:rgb(32 35 59 / 70%);font-size:1rem}
-.signal-dialog .signal-overview {display:block}
-.signal-overview dt {padding:12px 0 2px;border:0;font-weight:600;color:var(--blue)}
-.signal-overview dd {padding:0 0 16px;max-width:68ch}
+.signal-dialog header button {
+  display:grid;
+  place-items:center;
+  width:44px;
+  height:44px;
+  padding:0;
+  color:var(--blue)
+}
+.signal-dialog header button:focus-visible {outline-color:var(--blue)}
+.signal-dialog .close-icon {display:grid;place-items:center;width:18px;height:18px}
+.signal-dialog .close-icon::before,.signal-dialog .close-icon::after {
+  content:"";
+  grid-area:1/1;
+  width:18px;
+  border-top:2px solid currentColor
+}
+.signal-dialog .close-icon::before {transform:rotate(45deg)}
+.signal-dialog .close-icon::after {transform:rotate(-45deg)}
+#dialog-content {
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-gutter:stable both-edges;
+  scrollbar-width:thin;
+  padding:20px clamp(16px,4vw,36px)
+}
+.event-date {display:block;margin-bottom:4px;font-weight:650;color:var(--ink)}
+.signal-heading {display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+#dialog-date {color:var(--muted);font-size:.9rem}
+.signal-advice {padding:14px 18px;border-left:3px solid var(--orange);background:var(--wash);border-radius:0 8px 8px 0;margin-bottom:14px}
+.signal-advice h3 {margin:0;color:var(--ink)}
+.signal-advice p {margin:6px 0 0;line-height:1.55}
+.signal-dialog dl {margin:0;max-width:68ch}
+.signal-dialog .signal-overview {max-width:none;border:1px solid var(--line);border-radius:8px;padding:0 16px 16px}
+.signal-overview dd+dt {border-top:1px solid var(--line);padding-top:12px}
+.signal-dialog dt {margin:16px 0 3px;color:var(--muted);font-size:.875rem;font-weight:600}
+.signal-dialog dd {margin:0;white-space:pre-line;line-height:1.55;overflow-wrap:anywhere}
 .signal-dialog details {margin-top:20px}
 .signal-dialog summary {width:fit-content;color:var(--muted);font-weight:500;padding:4px 0}
 .signal-dialog details>summary::before {content:none}
@@ -263,6 +289,8 @@ body > main {padding:18px clamp(14px,3vw,48px) 36px;max-width:1680px}
 .filter-toggle::after {content:"";display:inline-block;margin:0 2px 3px 9px;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
 .filter-toggle[aria-expanded=true]::after {transform:rotate(225deg);vertical-align:middle}
 .query-bar .filters {flex:0 0 100%;padding:10px 0 0;border:0;gap:10px}
+#extra-filters {grid-template-columns:repeat(6,minmax(8rem,1fr));min-width:0;overflow-x:auto}
+#extra-filters select {width:100%;min-width:0;text-overflow:ellipsis}
 .query-bar .filters[hidden] {display:none}
 .query-bar .filters label {font-size:.875rem}
 html {scrollbar-gutter:stable}
